@@ -173,7 +173,7 @@ function startNeuralMlpCanvasLoop() {
 }
 
 function renderNeuralMlpCanvas() {
-  if (activeMainView !== 'neural') {
+  if (document.hidden || activeMainView !== 'neural') {
     neuralMlpAnimRunning = false;
     return;
   }
@@ -182,7 +182,7 @@ function renderNeuralMlpCanvas() {
     neuralMlpAnimRunning = false;
     return;
   }
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   const cssW = Math.max(240, Math.round(c.clientWidth || 540));
   const cssH = Math.max(150, Math.round(c.clientHeight || 186));
   if (Math.abs(c.width - Math.round(cssW * dpr)) > 2 || Math.abs(c.height - Math.round(cssH * dpr)) > 2) {
@@ -197,7 +197,8 @@ function renderNeuralMlpCanvas() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, cssW, cssH);
 
-  neuralMlpTick += 0.032;
+  const ecoIdle = typeof isEcoGpuIdle === 'function' && isEcoGpuIdle();
+  neuralMlpTick += ecoIdle ? 0.024 : 0.055;
   const fi = (neuralPageStatusCache && neuralPageStatusCache.personal_mlp && neuralPageStatusCache.personal_mlp.feature_importances) || {};
   const inLabels = ['cosine', 'bm25', 'ppr', 'imp', 'access', 'recency', 'pinned', 'ws', 'canon', 'degree', 'active', 'cross'];
   const fiKeys = ['neural_cosine', 'bm25_norm', 'ppr_score', 'importance_norm', 'access_log', 'recency_decay', 'is_pinned', 'ws_exact', 'is_canonical_cat', 'graph_degree_norm', 'is_active', 'cross_score'];
@@ -220,34 +221,32 @@ function renderNeuralMlpCanvas() {
     return arr;
   });
 
-  // Draw weighted synaptic connections + travelling forward-pass pulses
+  // Batched synaptic connections (3 stroke() calls total instead of ~180 individual calls)
+  const sparkCoords = [];
+  const layerStroke = ['rgba(255, 120, 26, 0.22)', 'rgba(251, 191, 36, 0.16)', 'rgba(16, 185, 129, 0.34)'];
   for (let li = 0; li < nodesByLayer.length - 1; li++) {
     const src = nodesByLayer[li];
     const dst = nodesByLayer[li + 1];
+    g.strokeStyle = layerStroke[li];
+    g.lineWidth = li === 2 ? 1.15 : 0.7;
+    g.beginPath();
     for (let i = 0; i < src.length; i++) {
       for (let j = 0; j < dst.length; j++) {
         if (li < 2 && ((i + j * 3) % 3 !== 0)) continue;
         const a = src[i], b = dst[j];
-        const strength = (a.wImp + b.wImp) * 0.5;
-        g.strokeStyle = li === 0 ? `rgba(255, 120, 26, ${(0.08 + strength * 0.22).toFixed(2)})` : (li === 1 ? 'rgba(251, 191, 36, 0.16)' : 'rgba(16, 185, 129, 0.34)');
-        g.lineWidth = li === 2 ? 1.15 : 0.7;
-        g.beginPath();
         g.moveTo(a.x, a.y);
         g.lineTo(b.x, b.y);
-        g.stroke();
-
-        // Forward-prop electric spark
         if ((i + j) % 4 === 0) {
           const t = (neuralMlpTick * (0.65 + (i % 3) * 0.15) + li * 0.33 + i * 0.11 + j * 0.07) % 1;
-          const px = a.x + (b.x - a.x) * t;
-          const py = a.y + (b.y - a.y) * t;
-          g.fillStyle = li === 2 ? '#6ee7b7' : '#ffffff';
-          g.beginPath();
-          g.arc(px, py, 1.4, 0, Math.PI * 2);
-          g.fill();
+          sparkCoords.push(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, li === 2 ? 1 : 0);
         }
       }
     }
+    g.stroke();
+  }
+  for (let s = 0; s < sparkCoords.length; s += 3) {
+    g.fillStyle = sparkCoords[s + 2] ? '#6ee7b7' : '#ffffff';
+    g.fillRect(sparkCoords[s] - 1.3, sparkCoords[s + 1] - 1.3, 2.6, 2.6);
   }
 
   // Draw neurons + layer headers
@@ -285,7 +284,15 @@ function renderNeuralMlpCanvas() {
   });
   g.textAlign = 'left';
 
-  requestAnimationFrame(renderNeuralMlpCanvas);
+  // Eco-FPS pacing: ~20 FPS active, ~6 FPS idle, 0 FPS hidden
+  const mlpDelay = ecoIdle ? 160 : 50;
+  setTimeout(() => {
+    if (!document.hidden && activeMainView === 'neural') {
+      requestAnimationFrame(renderNeuralMlpCanvas);
+    } else {
+      neuralMlpAnimRunning = false;
+    }
+  }, mlpDelay);
 }
 
 async function runNeuralPageWarmupUI() {

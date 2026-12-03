@@ -3850,6 +3850,23 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       return document.hidden || (performance.now() - lastUserActivityMs > 10000);
     }
 
+    // Pausar 100% os loops de canvas quando a aba fica oculta e retomar ao voltar (0% CPU em background)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      lastUserActivityMs = performance.now();
+      if (activeMainView === 'graph' && brainViewStyle === 'tactical' && typeof startTactical3DLoop === 'function') {
+        startTactical3DLoop();
+      } else if (activeMainView === 'neural' && typeof startNeuralMlpCanvasLoop === 'function') {
+        startNeuralMlpCanvasLoop();
+      } else if (activeMainView === 'selflearn' && !selfLearnAnimRunning && typeof renderSelfLearnPipelineCanvasLoop === 'function') {
+        selfLearnAnimRunning = true;
+        requestAnimationFrame(renderSelfLearnPipelineCanvasLoop);
+      } else if (activeMainView === 'vault' && !vaultStudioAnimRunning && typeof renderVaultStudioLoop === 'function') {
+        vaultStudioAnimRunning = true;
+        requestAnimationFrame(renderVaultStudioLoop);
+      }
+    });
+
     function matchesSmartBrainFilter(n) {
       if (!n || n.node_type === 'workspace' || n.node_type === 'tag') return true;
       if (smartBrainFilter === 'all') return true;
@@ -14562,12 +14579,8 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
     const renderSelfLearnFullPage = renderSelfLearnStudioPage;
 
     function renderSelfLearnPipelineCanvasLoop() {
-      if (activeMainView !== 'selflearn') {
+      if (document.hidden || activeMainView !== 'selflearn') {
         selfLearnAnimRunning = false;
-        return;
-      }
-      if (document.hidden) {
-        requestAnimationFrame(renderSelfLearnPipelineCanvasLoop);
         return;
       }
       const cvs = document.getElementById('selfLearnPipelineCanvas');
@@ -14641,13 +14654,16 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
             const px = minX + (maxX - minX) * p.t;
             const wave = Math.sin(p.t * Math.PI * 6 + now * 3 + i) * p.laneOffset;
             const py = cy + wave;
+            // Lightweight concentric halo instead of expensive software shadowBlur
+            c.fillStyle = pColors[p.colorIdx];
+            c.globalAlpha = 0.24;
+            c.beginPath();
+            c.arc(px, py, p.size * 2.2, 0, Math.PI * 2);
+            c.fill();
+            c.globalAlpha = 1;
             c.beginPath();
             c.arc(px, py, p.size, 0, Math.PI * 2);
-            c.fillStyle = pColors[p.colorIdx];
-            c.shadowColor = pColors[p.colorIdx];
-            c.shadowBlur = 10;
             c.fill();
-            c.shadowBlur = 0;
           }
         }
 
@@ -14700,7 +14716,14 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
 
         c.restore();
       }
-      requestAnimationFrame(renderSelfLearnPipelineCanvasLoop);
+      const slDelay = (typeof isEcoGpuIdle === 'function' && isEcoGpuIdle()) ? 160 : 42;
+      setTimeout(() => {
+        if (!document.hidden && activeMainView === 'selflearn') {
+          requestAnimationFrame(renderSelfLearnPipelineCanvasLoop);
+        } else {
+          selfLearnAnimRunning = false;
+        }
+      }, slDelay);
     }
 
     // =========================================================================
@@ -15903,12 +15926,8 @@ ${rulesSection}`;
     }
 
     function renderVaultStudioLoop() {
-      if (activeMainView !== 'vault') {
+      if (document.hidden || activeMainView !== 'vault') {
         vaultStudioAnimRunning = false;
-        return;
-      }
-      if (document.hidden) {
-        requestAnimationFrame(renderVaultStudioLoop);
         return;
       }
       vaultStudioTick += 0.018 * vaultPulseBurst;
@@ -15923,7 +15942,14 @@ ${rulesSection}`;
       drawVaultPanel04ImporterFunnel(data);
       drawVaultPanel05CanvasMap(data);
 
-      requestAnimationFrame(renderVaultStudioLoop);
+      const vaultDelay = (typeof isEcoGpuIdle === 'function' && isEcoGpuIdle()) ? 200 : 50;
+      setTimeout(() => {
+        if (!document.hidden && activeMainView === 'vault') {
+          requestAnimationFrame(renderVaultStudioLoop);
+        } else {
+          vaultStudioAnimRunning = false;
+        }
+      }, vaultDelay);
     }
     const renderVaultStudioCanvasLoop = renderVaultStudioLoop;
 
@@ -15933,7 +15959,7 @@ ${rulesSection}`;
       const rect = c.getBoundingClientRect();
       const w = Math.max(80, Math.floor(rect.width) || 360);
       const h = Math.max(60, Math.floor(rect.height) || 215);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(1.25, window.devicePixelRatio || 1);
       if (c.width !== Math.floor(w * dpr) || c.height !== Math.floor(h * dpr)) {
         c.width = Math.floor(w * dpr);
         c.height = Math.floor(h * dpr);
@@ -17606,8 +17632,33 @@ ${rulesSection}`;
       };
     }
 
+    let _tacticalFrameCounter = 0;
+    let _tacticalCachedCallouts = [];
+    let _tacticalLastHoverId = null;
+    let _tacticalScheduledTimer = null;
+
+    function _scheduleNextTacticalFrame(delayMs) {
+      if (document.hidden || activeMainView !== 'graph' || brainViewStyle !== 'tactical') {
+        tacticalAnimRunning = false;
+        return;
+      }
+      if (delayMs <= 0) {
+        requestAnimationFrame(renderTactical3DGraph);
+      } else {
+        if (_tacticalScheduledTimer) clearTimeout(_tacticalScheduledTimer);
+        _tacticalScheduledTimer = setTimeout(() => {
+          _tacticalScheduledTimer = null;
+          if (!document.hidden && activeMainView === 'graph' && brainViewStyle === 'tactical') {
+            requestAnimationFrame(renderTactical3DGraph);
+          } else {
+            tacticalAnimRunning = false;
+          }
+        }, delayMs);
+      }
+    }
+
     function renderTactical3DGraph() {
-      if (activeMainView !== 'graph' || brainViewStyle !== 'tactical') {
+      if (document.hidden || activeMainView !== 'graph' || brainViewStyle !== 'tactical') {
         tacticalAnimRunning = false;
         return;
       }
@@ -17621,15 +17672,18 @@ ${rulesSection}`;
       const w = parent ? parent.clientWidth : 800;
       const h = parent ? parent.clientHeight : 400;
       if (w <= 0 || h <= 0) {
-        requestAnimationFrame(renderTactical3DGraph);
+        _scheduleNextTacticalFrame(350);
         return;
       }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const expectedW = Math.round(w * dpr);
       const expectedH = Math.round(h * dpr);
       if (Math.abs(tacCanvas.width - expectedW) > 4 || Math.abs(tacCanvas.height - expectedH) > 4) {
-        resizeTacticalCanvas();
+        tacCanvas.width = expectedW;
+        tacCanvas.height = expectedH;
+        const _ctxR = tacCanvas.getContext('2d');
+        if (_ctxR) _ctxR.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
       const tctx = tacCanvas.getContext('2d');
@@ -17637,9 +17691,14 @@ ${rulesSection}`;
         tacticalAnimRunning = false;
         return;
       }
+      tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const nowMs = performance.now();
+      const idleMs = nowMs - lastUserActivityMs;
+      const isActivelyInteracting = tacticalDragging || tacticalKeysDown.size > 0 || idleMs < 2500;
       const ecoIdle = typeof isEcoGpuIdle === 'function' && isEcoGpuIdle();
-      tacticalTick += ecoIdle ? 0.008 : 0.022;
+      tacticalTick += ecoIdle ? 0.014 : (isActivelyInteracting ? 0.022 : 0.018);
+      _tacticalFrameCounter++;
 
       // Continuous 60 FPS WASD / Arrow / Q-E free-flight anywhere in 3D space
       if (tacticalKeysDown.size > 0) {
@@ -17782,37 +17841,57 @@ ${rulesSection}`;
         }
       }
 
+      // Batched 3D Neural Synapse Web (6 draw calls instead of ~840 individual stroke() calls!)
       const focusId = tacticalHoveredNode3D ? tacticalHoveredNode3D.id : tacticalSelectedNodeId;
+      const edgeBuckets = {
+        focus: [],
+        bridgeWhite: [],
+        bridgeRed: [],
+        causal: [],
+        knnWhite: [],
+        knnRed: [],
+        knnAmber: []
+      };
       for (let i = 0; i < tacticalEdges3D.length; i++) {
         const e = tacticalEdges3D[i];
         const a = tacticalNodes3D[e.s];
         const b = tacticalNodes3D[e.t];
         if (!a || !b || !a.visible || !b.visible) continue;
         const isFocusEdge = focusId && (a.id === focusId || b.id === focusId);
-        const matchFilter = matchesTacticalFilter(a) && matchesTacticalFilter(b);
-        if (!isFocusEdge && !matchFilter && tacticalFilter) continue;
-
-        if (isFocusEdge) {
-          tctx.strokeStyle = 'rgba(255, 240, 190, 0.85)';
-          tctx.lineWidth = 1.4;
-        } else if (e.kind === 'bridge') {
-          tctx.strokeStyle = e.color === '#f8fafc' ? 'rgba(241, 245, 249, 0.16)' : 'rgba(255, 59, 31, 0.22)';
-          tctx.lineWidth = 0.72;
-        } else if (e.kind === 'causal_link') {
-          tctx.strokeStyle = 'rgba(255, 72, 24, 0.34)';
-          tctx.lineWidth = 0.85;
-        } else {
-          const col = e.color === '#f8fafc' ? 'rgba(226, 232, 240, 0.19)' : (e.color === '#ff2e1f' ? 'rgba(255, 56, 36, 0.24)' : 'rgba(255, 134, 34, 0.21)');
-          tctx.strokeStyle = col;
-          tctx.lineWidth = 0.62;
-        }
+        if (!isFocusEdge && tacticalFilter && !(matchesTacticalFilter(a) && matchesTacticalFilter(b))) continue;
+        if (isFocusEdge) edgeBuckets.focus.push(a.sx, a.sy, b.sx, b.sy);
+        else if (e.kind === 'bridge') (e.color === '#f8fafc' ? edgeBuckets.bridgeWhite : edgeBuckets.bridgeRed).push(a.sx, a.sy, b.sx, b.sy);
+        else if (e.kind === 'causal_link') edgeBuckets.causal.push(a.sx, a.sy, b.sx, b.sy);
+        else if (e.color === '#f8fafc') edgeBuckets.knnWhite.push(a.sx, a.sy, b.sx, b.sy);
+        else if (e.color === '#ff2e1f') edgeBuckets.knnRed.push(a.sx, a.sy, b.sx, b.sy);
+        else edgeBuckets.knnAmber.push(a.sx, a.sy, b.sx, b.sy);
+      }
+      const bucketStyles = [
+        [edgeBuckets.knnAmber, 'rgba(255, 134, 34, 0.21)', 0.62],
+        [edgeBuckets.knnRed, 'rgba(255, 56, 36, 0.24)', 0.62],
+        [edgeBuckets.knnWhite, 'rgba(226, 232, 240, 0.19)', 0.62],
+        [edgeBuckets.bridgeWhite, 'rgba(241, 245, 249, 0.16)', 0.72],
+        [edgeBuckets.bridgeRed, 'rgba(255, 59, 31, 0.22)', 0.72],
+        [edgeBuckets.causal, 'rgba(255, 72, 24, 0.34)', 0.85],
+        [edgeBuckets.focus, 'rgba(255, 240, 190, 0.85)', 1.4]
+      ];
+      for (let bi = 0; bi < bucketStyles.length; bi++) {
+        const [coords, strokeCol, lw] = bucketStyles[bi];
+        if (!coords.length) continue;
+        tctx.strokeStyle = strokeCol;
+        tctx.lineWidth = lw;
         tctx.beginPath();
-        tctx.moveTo(a.sx, a.sy);
-        tctx.lineTo(b.sx, b.sy);
+        for (let k = 0; k < coords.length; k += 4) {
+          tctx.moveTo(coords[k], coords[k + 1]);
+          tctx.lineTo(coords[k + 2], coords[k + 3]);
+        }
         tctx.stroke();
       }
 
-      // Live animated neural signal sparks racing along synaptic filaments!
+      // Live animated neural signal sparks (batched — zero per-spark Gradient GC allocations!)
+      const sparkWhiteTails = [];
+      const sparkAmberTails = [];
+      const sparkHeads = [];
       for (let p = 0; p < tacticalNeuralPulses.length; p++) {
         const spk = tacticalNeuralPulses[p];
         if (!ecoIdle) {
@@ -17830,34 +17909,45 @@ ${rulesSection}`;
         const tailT = Math.max(0, Math.min(1, spk.t - spk.dir * 0.14));
         const tx = a.sx + (b.sx - a.sx) * tailT;
         const ty = a.sy + (b.sy - a.sy) * tailT;
-
-        const sg = tctx.createLinearGradient(tx, ty, px, py);
-        sg.addColorStop(0, 'rgba(255, 140, 26, 0)');
-        sg.addColorStop(1, spk.color === '#ffffff' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 196, 80, 0.90)');
-        tctx.strokeStyle = sg;
-        tctx.lineWidth = 1.5;
+        (spk.color === '#ffffff' ? sparkWhiteTails : sparkAmberTails).push(tx, ty, px, py);
+        sparkHeads.push(px, py);
+      }
+      if (sparkAmberTails.length) {
+        tctx.strokeStyle = 'rgba(255, 196, 80, 0.72)';
+        tctx.lineWidth = 1.4;
         tctx.beginPath();
-        tctx.moveTo(tx, ty);
-        tctx.lineTo(px, py);
+        for (let k = 0; k < sparkAmberTails.length; k += 4) {
+          tctx.moveTo(sparkAmberTails[k], sparkAmberTails[k + 1]);
+          tctx.lineTo(sparkAmberTails[k + 2], sparkAmberTails[k + 3]);
+        }
         tctx.stroke();
-
-        tctx.fillStyle = '#ffffff';
+      }
+      if (sparkWhiteTails.length) {
+        tctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        tctx.lineWidth = 1.4;
         tctx.beginPath();
-        tctx.arc(px, py, 1.35, 0, Math.PI * 2);
-        tctx.fill();
+        for (let k = 0; k < sparkWhiteTails.length; k += 4) {
+          tctx.moveTo(sparkWhiteTails[k], sparkWhiteTails[k + 1]);
+          tctx.lineTo(sparkWhiteTails[k + 2], sparkWhiteTails[k + 3]);
+        }
+        tctx.stroke();
+      }
+      if (sparkHeads.length) {
+        tctx.fillStyle = '#ffffff';
+        for (let k = 0; k < sparkHeads.length; k += 2) {
+          tctx.fillRect(sparkHeads[k] - 1.2, sparkHeads[k + 1] - 1.2, 2.4, 2.4);
+        }
       }
 
-      // Ambient starlight dust
+      // Ambient starlight dust (fast fillRect — avoids 180 arc() tessellations per frame)
       for (let i = 0; i < tacticalAmbientStars.length; i++) {
         const st = tacticalAmbientStars[i];
         const sp = projectTacticalPoint(st.x, st.y, st.z, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
         if (!sp.visible || sp.sx < -20 || sp.sx > w + 20 || sp.sy < -20 || sp.sy > h + 20) continue;
-        const alpha = Math.max(0.12, Math.min(0.55, 0.30 * sp.scale));
+        const sz = Math.max(1.0, Math.min(2.6, st.size * sp.scale * 1.6));
         tctx.fillStyle = st.color;
-        tctx.globalAlpha = alpha;
-        tctx.beginPath();
-        tctx.arc(sp.sx, sp.sy, Math.max(0.5, Math.min(1.6, st.size * sp.scale)), 0, Math.PI * 2);
-        tctx.fill();
+        tctx.globalAlpha = Math.max(0.12, Math.min(0.55, 0.30 * sp.scale));
+        tctx.fillRect(sp.sx - sz * 0.5, sp.sy - sz * 0.5, sz, sz);
       }
       tctx.globalAlpha = 1;
 
@@ -18033,28 +18123,34 @@ ${rulesSection}`;
       tctx.globalAlpha = 1;
       tctx.restore();
 
-      // 6. Floating Tactical Callout Cards (hovered + up to 3 strictly non-overlapping distinct god nodes)
-      const calloutCandidates = [];
-      const seenIds = new Set();
-      const seenTitleKeys = new Set();
-      if (tacticalHoveredNode3D && tacticalHoveredNode3D.visible) {
-        calloutCandidates.push(tacticalHoveredNode3D);
-        seenIds.add(tacticalHoveredNode3D.id);
-        seenTitleKeys.add(String(tacticalHoveredNode3D.label || '').toLowerCase().slice(0, 18));
-      }
-      const godSorted = visibleNodes
-        .filter(n => matchesTacticalFilter(n) && n.sx > 224 && n.sx < w - 186 && n.sy > 46 && n.sy < h - 42)
-        .sort((a, b) => (b.importance * 8 + b.degree * 3 - b.rz * 2) - (a.importance * 8 + a.degree * 3 - a.rz * 2));
-
-      for (let i = 0; i < godSorted.length && calloutCandidates.length < 4; i++) {
-        const cand = godSorted[i];
-        const tkey = String(cand.label || '').toLowerCase().slice(0, 18);
-        if (!seenIds.has(cand.id) && !seenTitleKeys.has(tkey)) {
-          calloutCandidates.push(cand);
-          seenIds.add(cand.id);
-          seenTitleKeys.add(tkey);
+      // 6. Floating Tactical Callout Cards (re-ranked every 4 frames or on hover change to save CPU)
+      const hovIdNow = tacticalHoveredNode3D ? tacticalHoveredNode3D.id : null;
+      if (_tacticalFrameCounter % 4 === 1 || hovIdNow !== _tacticalLastHoverId || !_tacticalCachedCallouts.length) {
+        _tacticalLastHoverId = hovIdNow;
+        const nextCands = [];
+        const seenIds = new Set();
+        const seenTitleKeys = new Set();
+        if (tacticalHoveredNode3D && tacticalHoveredNode3D.visible) {
+          nextCands.push(tacticalHoveredNode3D);
+          seenIds.add(tacticalHoveredNode3D.id);
+          seenTitleKeys.add(String(tacticalHoveredNode3D.label || '').toLowerCase().slice(0, 18));
         }
+        const godSorted = visibleNodes
+          .filter(n => matchesTacticalFilter(n) && n.sx > 224 && n.sx < w - 186 && n.sy > 46 && n.sy < h - 42)
+          .sort((a, b) => (b.importance * 8 + b.degree * 3 - b.rz * 2) - (a.importance * 8 + a.degree * 3 - a.rz * 2));
+
+        for (let i = 0; i < godSorted.length && nextCands.length < 4; i++) {
+          const cand = godSorted[i];
+          const tkey = String(cand.label || '').toLowerCase().slice(0, 18);
+          if (!seenIds.has(cand.id) && !seenTitleKeys.has(tkey)) {
+            nextCands.push(cand);
+            seenIds.add(cand.id);
+            seenTitleKeys.add(tkey);
+          }
+        }
+        _tacticalCachedCallouts = nextCands;
       }
+      const calloutCandidates = _tacticalCachedCallouts.filter(n => n && n.visible);
 
       const occupiedBoxes = [
         { x: 6, y: 6, w: 208, h: Math.min(h - 12, 260) }, // Legend overlay guard
@@ -18119,10 +18215,13 @@ ${rulesSection}`;
       });
       tctx.restore();
 
+      // Adaptive Eco-FPS: ~60 FPS while actively navigating, ~20 FPS passive viewing, ~6 FPS idle, 0 FPS hidden
       if (ecoIdle) {
-        setTimeout(() => requestAnimationFrame(renderTactical3DGraph), 80);
+        _scheduleNextTacticalFrame(160);
+      } else if (!isActivelyInteracting) {
+        _scheduleNextTacticalFrame(48);
       } else {
-        requestAnimationFrame(renderTactical3DGraph);
+        _scheduleNextTacticalFrame(0);
       }
     }
 

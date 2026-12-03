@@ -3155,36 +3155,46 @@ def start_self_learn_sentinel_daemon(interval_seconds: float = 90.0) -> None:
     t.start()
 
 
-def start_code_mtime_watchdog_daemon(interval_seconds: float = 4.0) -> None:
+def start_code_mtime_watchdog_daemon(interval_seconds: float = 12.0) -> None:
     """
-    Deteta automaticamente quando ficheiros .py são atualizados no disco (ex: git pull externo num PC remoto)
-    e reinicia o processo web_dashboard.py em memória para evitar 'Ação Orbit desconhecida'.
+    Deteta automaticamente quando ficheiros .py são atualizados no disco (ex: git pull externo)
+    usando fast-check zero-I/O por (st_mtime_ns, st_size) via os.scandir() antes de calcular SHA-256.
     """
     import threading
 
-    this_file = os.path.abspath(__file__)
+    def _stat_signature() -> Tuple[Tuple[str, int, int], ...]:
+        items: List[Tuple[str, int, int]] = []
+        try:
+            with os.scandir(CURRENT_DIR) as it:
+                for entry in it:
+                    if entry.is_file() and entry.name.endswith(".py"):
+                        st = entry.stat()
+                        items.append((entry.name, st.st_mtime_ns, st.st_size))
+        except Exception:
+            pass
+        items.sort()
+        return tuple(items)
 
     def _get_fingerprint() -> str:
         try:
             from auto_updater import compute_codebase_fingerprint
+
             return str(compute_codebase_fingerprint())
         except Exception:
-            try:
-                mtimes = [
-                    f"{fname}:{os.path.getmtime(os.path.join(CURRENT_DIR, fname))}"
-                    for fname in sorted(os.listdir(CURRENT_DIR))
-                    if fname.endswith(".py")
-                ]
-                return "|".join(mtimes)
-            except Exception:
-                return str(os.path.getmtime(this_file) if os.path.isfile(this_file) else 0.0)
+            return str(_stat_signature())
 
+    initial_stat_sig = _stat_signature()
     initial_fingerprint = _get_fingerprint()
 
     def _watchdog() -> None:
+        nonlocal initial_stat_sig
         while True:
-            time.sleep(max(2.5, float(interval_seconds)))
+            time.sleep(max(5.0, float(interval_seconds)))
             try:
+                cur_sig = _stat_signature()
+                if cur_sig == initial_stat_sig:
+                    continue
+                initial_stat_sig = cur_sig
                 cur_fp = _get_fingerprint()
                 if initial_fingerprint and cur_fp != initial_fingerprint:
                     _schedule_server_hot_reload()
@@ -3219,8 +3229,8 @@ def run_server(port: int = PORT, host: str = "127.0.0.1") -> None:
             except Exception:
                 pass
             start_auto_update_daemon(interval_seconds=300)
-            start_code_mtime_watchdog_daemon(interval_seconds=4.0)
-            start_ast_impact_watcher_daemon(workspace_path=CURRENT_DIR, interval_seconds=2.0)
+            start_code_mtime_watchdog_daemon(interval_seconds=12.0)
+            start_ast_impact_watcher_daemon(workspace_path=CURRENT_DIR, interval_seconds=15.0)
             start_self_learn_sentinel_daemon(interval_seconds=90.0)
             if getattr(sys, "stdout", None) is not None:
                 print(f"   Sincronizacao inicial concluida: {sync_info}", flush=True)
