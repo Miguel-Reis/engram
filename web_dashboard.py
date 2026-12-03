@@ -248,45 +248,94 @@ def harvest_all_workspace_context(db: BrainDB) -> Dict[str, int]:
                 except Exception:
                     pass
 
-    # 2. Analisar profundamente todos os transcripts e artefactos .md em ~/.gemini/antigravity/brain
+    # 2. Sincronização incremental (mtime+size cache em brain_meta, máx. 12 conversas recentes <=48h, tail <=256KB)
+    #    Evita re-ler centenas de MB de transcripts antigos e torrar 100% de 1 core em cada boot!
     if os.path.isdir(BRAIN_LOGS_ROOT):
-        for conv_id in os.listdir(BRAIN_LOGS_ROOT):
-            conv_dir = os.path.join(BRAIN_LOGS_ROOT, conv_id)
-            if not os.path.isdir(conv_dir) or conv_id.startswith("."):
-                continue
+        manifest: Dict[str, str] = {}
+        try:
+            with db._connect() as conn:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS brain_meta (key TEXT PRIMARY KEY, value TEXT DEFAULT '', updated_at TEXT);"
+                )
+                mrow = conn.execute(
+                    "SELECT value FROM brain_meta WHERE key = 'harvest_sync_manifest_v1';"
+                ).fetchone()
+                if mrow and mrow["value"]:
+                    loaded_m = json.loads(mrow["value"])
+                    if isinstance(loaded_m, dict):
+                        manifest = {str(k): str(v) for k, v in loaded_m.items()}
+        except Exception:
+            manifest = {}
 
-            # 2a. Extrair artefactos Markdown (.md) da conversa (planos, walkthroughs, ultraplan)
-            for fname in os.listdir(conv_dir):
-                if fname.endswith(".md"):
-                    md_path = os.path.join(conv_dir, fname)
+        manifest_dirty = False
+        cutoff_48h = time.time() - (48.0 * 3600.0)
+        conv_candidates: List[Tuple[float, str, str]] = []
+        try:
+            with os.scandir(BRAIN_LOGS_ROOT) as it:
+                for entry in it:
+                    if not entry.is_dir() or entry.name.startswith("."):
+                        continue
+                    t_path = os.path.join(entry.path, ".system_generated", "logs", "transcript.jsonl")
                     try:
-                        with open(md_path, "r", encoding="utf-8", errors="ignore") as mf:
-                            md_text = mf.read(6000)
-                        first_hdr = ""
-                        for ln in md_text.splitlines():
-                            if ln.startswith("#"):
-                                first_hdr = ln.lstrip("#").strip()[:70]
-                                break
-                        summary_snippet = " ".join(md_text.split())[:260]
-                        if summary_snippet:
-                            _, is_new = db.store_fact(
-                                topic=f"Artefacto: {first_hdr or fname} ({conv_id[:6]})",
-                                fact=f"Documento {fname} na conversa {conv_id[:8]}: {summary_snippet}",
-                                workspace="global",
-                                category="architecture",
-                                tags=f"artifact {fname.replace('.md', '')} plan doc",
-                                importance=4,
-                            )
-                            if is_new:
-                                added_memories += 1
-                    except Exception:
-                        pass
+                        mt = os.path.getmtime(t_path) if os.path.isfile(t_path) else entry.stat().st_mtime
+                    except OSError:
+                        continue
+                    if mt >= cutoff_48h:
+                        conv_candidates.append((mt, entry.name, entry.path))
+        except Exception:
+            conv_candidates = []
 
-            # 2b. Extrair todos os turnos, edições de ficheiros e comentários <!-- brain: ... --> do transcript.jsonl
+        # Processar apenas as 12 conversas mais recentes das últimas 48h
+        conv_candidates.sort(key=lambda x: x[0], reverse=True)
+        for _mt, conv_id, conv_dir in conv_candidates[:12]:
+            # 2a. Artefactos Markdown (.md) novos ou alterados
+            try:
+                with os.scandir(conv_dir) as md_it:
+                    for md_entry in md_it:
+                        if not (md_entry.is_file() and md_entry.name.endswith(".md")):
+                            continue
+                        st_md = md_entry.stat()
+                        md_key = f"md:{conv_id}:{md_entry.name}"
+                        md_sig = f"{st_md.st_mtime_ns}:{st_md.st_size}"
+                        if manifest.get(md_key) == md_sig:
+                            continue
+                        try:
+                            with open(md_entry.path, "r", encoding="utf-8", errors="ignore") as mf:
+                                md_text = mf.read(6000)
+                            first_hdr = ""
+                            for ln in md_text.splitlines():
+                                if ln.startswith("#"):
+                                    first_hdr = ln.lstrip("#").strip()[:70]
+                                    break
+                            summary_snippet = " ".join(md_text.split())[:260]
+                            if summary_snippet:
+                                _, is_new = db.store_fact(
+                                    topic=f"Artefacto: {first_hdr or md_entry.name} ({conv_id[:6]})",
+                                    fact=f"Documento {md_entry.name} na conversa {conv_id[:8]}: {summary_snippet}",
+                                    workspace="global",
+                                    category="architecture",
+                                    tags=f"artifact {md_entry.name.replace('.md', '')} plan doc",
+                                    importance=4,
+                                )
+                                if is_new:
+                                    added_memories += 1
+                            manifest[md_key] = md_sig
+                            manifest_dirty = True
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+
+            # 2b. Transcript.jsonl apenas se mtime/size mudou desde a última sincronização (tail <=256KB)
             t_path = os.path.join(conv_dir, ".system_generated", "logs", "transcript.jsonl")
             if os.path.isfile(t_path):
                 try:
-                    # Isolamento estrito de contexto: determinar workspace real da conversa a partir da telemetria
+                    st_t = os.stat(t_path)
+                    t_key = f"tr:{conv_id}"
+                    t_sig = f"{st_t.st_mtime_ns}:{st_t.st_size}"
+                    if manifest.get(t_key) == t_sig:
+                        continue
+
                     real_conv_ws = "global"
                     try:
                         with db._connect() as conn:
@@ -303,19 +352,27 @@ def harvest_all_workspace_context(db: BrainDB) -> Dict[str, int]:
                     harvested_turns += 1
                     added_memories += c
 
-                    with open(t_path, "r", encoding="utf-8", errors="ignore") as tf:
-                        for raw_ln in tf:
-                            raw_ln = raw_ln.strip()
-                            if not raw_ln.startswith("{"):
-                                continue
-                            try:
-                                step = json.loads(raw_ln)
-                            except Exception:
-                                continue
-                            if step.get("type") != "PLANNER_RESPONSE":
-                                continue
+                    # Ler apenas os últimos 256 KB do transcript (evita parse de ficheiros de 20MB+)
+                    max_tail_bytes = 262144
+                    with open(t_path, "rb") as tf_bin:
+                        if st_t.st_size > max_tail_bytes:
+                            tf_bin.seek(st_t.st_size - max_tail_bytes)
+                            tf_bin.readline()  # descartar primeira linha parcial
+                        tail_text = tf_bin.read().decode("utf-8", errors="ignore")
 
-                            content_txt = str(step.get("content") or "")
+                    for raw_ln in tail_text.splitlines():
+                        raw_ln = raw_ln.strip()
+                        if not raw_ln.startswith("{") or '"PLANNER_RESPONSE"' not in raw_ln:
+                            continue
+                        try:
+                            step = json.loads(raw_ln)
+                        except Exception:
+                            continue
+                        if step.get("type") != "PLANNER_RESPONSE":
+                            continue
+
+                        content_txt = str(step.get("content") or "")
+                        if "<!--" in content_txt:
                             for b_match in re.finditer(
                                 r"<!--\s*brain:\s*([^|\n]+?)\s*\|\s*(.*?)\s*-->",
                                 content_txt,
@@ -335,54 +392,24 @@ def harvest_all_workspace_context(db: BrainDB) -> Dict[str, int]:
                                     if is_new:
                                         added_memories += 1
 
-                            for tc in step.get("tool_calls") or []:
-                                t_name = tc.get("name", "")
-                                args = tc.get("args") or {}
-                                if t_name in (
-                                    "write_to_file",
-                                    "replace_file_content",
-                                    "multi_replace_file_content",
-                                    "write_file",
-                                    "edit_file",
-                                ):
-                                    target_raw = (
-                                        args.get("TargetFile")
-                                        or args.get("Path")
-                                        or args.get("AbsolutePath")
-                                        or ""
-                                    )
-                                    target = re.sub(
-                                        r"/+",
-                                        "/",
-                                        str(target_raw).strip().strip('"').strip("'").replace("\\", "/"),
-                                    )
-                                    if (
-                                        target
-                                        and ".gemini/antigravity/brain" not in target.lower()
-                                        and ".gemini/config" not in target.lower()
-                                    ):
-                                        base_f = os.path.basename(target.rstrip("/"))
-                                        if any(
-                                            k in base_f.lower()
-                                            for k in ("check_", "tmp_", "run_office_sim")
-                                        ):
-                                            continue
-                                        file_ws = db.normalize_workspace(os.path.dirname(target))
-                                        if file_ws in ("global", "all", "brain", "scratch"):
-                                            continue
-                                        ext = os.path.splitext(base_f)[1].lstrip(".").lower() or "file"
-                                        _, is_new = db.store_fact(
-                                            topic=f"Ficheiro {base_f} ({file_ws})",
-                                            fact=f"Ficheiro do projeto {file_ws} em {target} (modificado via {t_name}).",
-                                            workspace=file_ws,
-                                            category="code_change",
-                                            tags=f"file edit {ext} {base_f.lower()} {file_ws}",
-                                            importance=3,
-                                        )
-                                        if is_new:
-                                            added_memories += 1
+                    manifest[t_key] = t_sig
+                    manifest_dirty = True
                 except Exception:
                     pass
+
+        if manifest_dirty:
+            try:
+                # Manter manifesto compacto (últimas 300 entradas)
+                if len(manifest) > 300:
+                    keys_keep = list(manifest.keys())[-300:]
+                    manifest = {k: manifest[k] for k in keys_keep}
+                with db._connect() as conn:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO brain_meta (key, value, updated_at) VALUES ('harvest_sync_manifest_v1', ?, datetime('now'));",
+                        (json.dumps(manifest, ensure_ascii=False),),
+                    )
+            except Exception:
+                pass
 
     # 3. Higienização GBrain de Fonte-Isolada (Limpeza de memórias e checkpoints contaminados)
     try:
@@ -3092,10 +3119,11 @@ def start_self_learn_sentinel_daemon(interval_seconds: float = 90.0) -> None:
 
     def _sentinel_worker() -> None:
         first_boot = True
-        last_distill_ts = 0.0
-        last_db_maint_ts = 0.0
+        now_init = time.time()
+        last_distill_ts = now_init
+        last_db_maint_ts = now_init
         while True:
-            time.sleep(3.0 if first_boot else max(15.0, float(interval_seconds)))
+            time.sleep(15.0 if first_boot else max(30.0, float(interval_seconds)))
             first_boot = False
             try:
                 sentinel_db = BrainDB()
