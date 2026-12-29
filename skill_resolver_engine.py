@@ -218,10 +218,11 @@ class SkillResolverEngine:
     expansão bilingue PT/EN e pontuação lexical/semântica explicável.
     """
 
-    def __init__(self, db: Optional[Any] = None) -> None:
+    def __init__(self, db: Optional[Any] = None, extra_roots: Optional[List[str]] = None) -> None:
         self.db = db
+        self._extra_roots: List[str] = list(extra_roots or [])
         self._ensure_table()
-        self.build_or_refresh_index(force=False)
+        self.build_or_refresh_index(force=bool(self._extra_roots))
 
     def _ensure_table(self) -> None:
         """Garante a existência da tabela skill_catalog na base de dados."""
@@ -248,11 +249,14 @@ class SkillResolverEngine:
     def get_discovery_roots(self) -> List[str]:
         """Devolve os caminhos de pesquisa glob para todos os SKILL.md instalados."""
         home = os.path.expanduser("~")
-        return [
+        roots = [
             os.path.join(home, ".gemini", "config", "plugins", "*", "skills", "*", "SKILL.md"),
             os.path.join(home, ".gemini", "config", "skills", "*", "SKILL.md"),
             os.path.join(home, ".gemini", "antigravity", "builtin", "skills", "*", "SKILL.md"),
         ]
+        if self._extra_roots:
+            roots.extend(self._extra_roots)
+        return roots
 
     def build_or_refresh_index(self, force: bool = False) -> Dict[str, Any]:
         """

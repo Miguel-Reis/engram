@@ -1339,11 +1339,12 @@ class OrbitEngine:
             written_files: List[str] = []
             for item in dag_after["items"]:
                 safe_id = re.sub(r"[^a-zA-Z0-9_\-]", "", str(item["dot_id"])) or "dot"
+                safe_title = str(item["title"]).replace('"', "")
                 md_path = base_dir / f"{safe_id}.md"
                 md_content = (
                     "---\n"
                     f"id: {item['dot_id']}\n"
-                    f"title: \"{str(item['title']).replace('\"', '')}\"\n"
+                    f"title: \"{safe_title}\"\n"
                     f"status: {item['status']}\n"
                     f"dag_state: {item['dag_state']}\n"
                     f"lane: {item['lane']}\n"
