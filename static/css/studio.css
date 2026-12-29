@@ -3428,4 +3428,414 @@
       pointer-events: none;
       z-index: 4;
     }
+
+/* ==========================================================================
+   ENGRAM v11.2 — SPATIAL 3D BRAIN GALAXY HUD (01 // CÓRTEX FULLSCREEN MODE)
+   ========================================================================== */
+.tactical-shell.spatial-brain-mode {
+  padding: 0;
+  background: #030508;
+}
+
+.tactical-shell.spatial-brain-mode .tactical-frame {
+  border: none;
+  border-radius: 0;
+  background: #030508;
+  box-shadow: none;
+}
+
+.tactical-shell.spatial-brain-mode .tactical-stage {
+  border-bottom: none;
+  background: #030508;
+  min-height: 0;
+}
+
+/* Minimalist Top Overlay HUD */
+.spatial-top-hud {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.spatial-top-left,
+.spatial-top-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.spatial-top-right {
+  align-items: flex-end;
+}
+
+.spatial-tab-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(8, 11, 18, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 9px;
+  padding: 3px;
+  backdrop-filter: blur(12px);
+}
+
+.spatial-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #94a3b8;
+  font-family: 'Plus Jakarta Sans', var(--font-sans, sans-serif);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+
+.spatial-tab-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.spatial-tab-btn.active {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(186, 230, 253, 0.24);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.12);
+}
+
+.spatial-search-box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 220px;
+  background: rgba(8, 11, 18, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  border-radius: 8px;
+  padding: 5px 10px;
+  backdrop-filter: blur(12px);
+  transition: border-color 0.15s ease;
+}
+
+.spatial-search-box:focus-within {
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.spatial-search-box input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #e2e8f0;
+  font-size: 11px;
+  width: 100%;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.spatial-search-box input::placeholder {
+  color: #64748b;
+}
+
+.spatial-summary-line {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #64748b;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+.spatial-controls-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.spatial-ctrl-select,
+.spatial-ctrl-btn {
+  background: rgba(8, 11, 18, 0.76);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all 0.14s ease;
+  white-space: nowrap;
+  outline: none;
+}
+
+.spatial-ctrl-select:hover,
+.spatial-ctrl-btn:hover {
+  border-color: rgba(125, 211, 252, 0.38);
+  color: #f8fafc;
+}
+
+.spatial-ctrl-btn.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+}
+
+/* Bottom-Left Transparent Workspace Legend (GK OS signature!) */
+.tactical-shell.spatial-brain-mode .tactical-legend-overlay {
+  top: auto;
+  bottom: 18px;
+  left: 16px;
+  width: 176px;
+  max-height: 290px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  backdrop-filter: none;
+  z-index: 7;
+}
+
+.spatial-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.spatial-legend-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.spatial-legend-row.active {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.spatial-legend-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.spatial-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.spatial-legend-name {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spatial-legend-cnt {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Bottom-Center Floating Glass Ask Bar ("Pergunte ao Engram e veja de onde vem a resposta") */
+.spatial-ask-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(500px, calc(100% - 400px));
+  min-width: 280px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.spatial-ask-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(11, 15, 24, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  padding: 6px 8px 6px 16px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), 0 0 24px rgba(56, 189, 248, 0.08);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.spatial-ask-bar:focus-within {
+  border-color: rgba(125, 211, 252, 0.55);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.8), 0 0 28px rgba(56, 189, 248, 0.18);
+}
+
+.spatial-ask-bar input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #f1f5f9;
+  font-size: 12px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  min-width: 0;
+}
+
+.spatial-ask-bar input::placeholder {
+  color: #64748b;
+}
+
+.spatial-ask-send {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+
+.spatial-ask-send:hover {
+  background: #38bdf8;
+  color: #030508;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.5);
+}
+
+/* Floating Provenance Response Card above Ask Bar */
+.spatial-answer-card {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  background: rgba(7, 10, 17, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  border-radius: 12px;
+  padding: 10px 12px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.85);
+}
+
+.spatial-answer-card.open {
+  display: flex;
+}
+
+.spatial-answer-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #94a3b8;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  padding-bottom: 5px;
+}
+
+.spatial-answer-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.spatial-answer-row {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.10);
+  border-radius: 7px;
+  padding: 6px 8px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.spatial-answer-row:hover {
+  background: rgba(56, 189, 248, 0.09);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+.spatial-answer-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Hover Star Tooltip */
+.spatial-hover-tooltip {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  max-width: 265px;
+  background: rgba(6, 9, 16, 0.94);
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  border-radius: 8px;
+  padding: 7px 10px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.85);
+  z-index: 12;
+}
+
+/* Hide legacy floating top HUD & drawer fabs while Spatial Brain 3D is active for 100% pure space canvas */
+#canvasWrap.is-spatial-brain .graph-hud-top,
+#canvasWrap.is-spatial-brain .canvas-drawer-fab {
+  display: none !important;
+}
+
+/* Compact cyan theme for optional expanded Widgets dock inside Spatial Brain */
+.tactical-shell.spatial-brain-mode .tactical-widgets-grid {
+  border-top: 1px solid rgba(56, 189, 248, 0.18);
+}
+
+.tactical-shell.spatial-brain-mode .tactical-widget-card {
+  border-color: rgba(56, 189, 248, 0.18);
+}
+
+.tactical-shell.spatial-brain-mode .tactical-widget-hdr {
+  color: #7dd3fc;
+}
+
+.tactical-shell.spatial-brain-mode .tactical-ticker {
+  display: none;
+}
+
+.tactical-shell.spatial-brain-mode .tactical-widgets-grid:not(.collapsed) + .tactical-ticker {
+  display: flex;
+  border-top-color: rgba(56, 189, 248, 0.18);
+}
+
+.tactical-shell.spatial-brain-mode .tactical-telegram-popover {
+  top: 76px;
+  right: 14px;
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
+@media (max-width: 1120px) {
+  .spatial-ask-dock {
+    width: min(440px, calc(100% - 220px));
+  }
+}
+
   

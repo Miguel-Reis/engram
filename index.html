@@ -174,7 +174,7 @@
     </aside>
 
     <!-- CENTER: SPACIOUS INTERACTIVE CARBON ARCHITECTURAL CANVAS -->
-    <main class="canvas-container" id="canvasWrap">
+    <main class="canvas-container is-spatial-brain" id="canvasWrap">
       <!-- Floating Drawer Toggle Handles -->
       <button type="button" class="canvas-drawer-fab" id="btnToggleLeftDrawerFloating" onclick="toggleBrainDrawer('left')" style="left:12px;" title="Mostrar/Ocultar Explorador de Memórias">
         <span id="lblLeftDrawerFab">▣ Vault</span>
@@ -239,83 +239,103 @@
       <div id="brainBentoGallery" class="brain-bento-gallery" style="display:none;"></div>
       <div id="blueprintQuickJumpBar" class="bp-quick-jump-bar" style="display:none;"></div>
 
-      <!-- AMBER TACTICAL 3D CORTEX SHELL -->
-      <div id="tacticalCortexShell" class="tactical-shell">
+      <!-- SPATIAL 3D BRAIN GALAXY SHELL (01 // CÓRTEX — GK OS INSPIRED) -->
+      <div id="tacticalCortexShell" class="tactical-shell spatial-brain-mode">
         <div class="tactical-frame">
-          <!-- TOP BANNER -->
-          <div class="tactical-header">
-            <div class="tactical-badge">ENGRAM · 2ND BRAIN</div>
-            <div class="tactical-title-block">
-              <div class="tactical-title-main">ENGRAM · UNIVERSAL 2ND BRAIN</div>
-              <div class="tactical-title-sub">every fact sourced · one memory for every agent · plain md + local search</div>
-            </div>
-            <div class="tactical-kpis">
-              <div class="tactical-kpi-item">
-                <span class="tactical-kpi-val" id="tacStatMemories">0</span>
-                <span class="tactical-kpi-lbl">MEMORIES</span>
-              </div>
-              <div class="tactical-kpi-item">
-                <span class="tactical-kpi-val is-white" id="tacStatIdes">0</span>
-                <span class="tactical-kpi-lbl">IDES</span>
-              </div>
-              <div class="tactical-kpi-item">
-                <span class="tactical-kpi-val" id="tacStatSkills">0</span>
-                <span class="tactical-kpi-lbl">SKILLS</span>
-              </div>
-              <div class="tactical-kpi-item">
-                <span class="tactical-kpi-val is-white" id="tacStatRules">0</span>
-                <span class="tactical-kpi-lbl">RULES</span>
-              </div>
-              <div class="tactical-kpi-item">
-                <span class="tactical-kpi-val" id="tacStatLatency">0ms</span>
-                <span class="tactical-kpi-lbl">LATENCY</span>
-              </div>
-            </div>
+          <!-- Hidden legacy KPI mirrors (keeps all telemetry hooks & tests 100% live) -->
+          <div style="display:none;" aria-hidden="true">
+            <span id="tacStatMemories">0</span>
+            <span id="tacStatIdes">0</span>
+            <span id="tacStatSkills">0</span>
+            <span id="tacStatRules">0</span>
+            <span id="tacStatLatency">0ms</span>
           </div>
 
-          <!-- MAIN 3D NEBULA STAGE -->
+          <!-- FULLSCREEN 3D GALAXY STAGE -->
           <div class="tactical-stage">
             <canvas id="tacticalGraphCanvas"></canvas>
 
-            <div id="tacticalLegendOverlay" class="tactical-legend-overlay">
-              <div class="tactical-legend-title">ENGRAM · every agent, one memory</div>
-              <div style="font-size:9px; color:#71717a;">Loading clusters...</div>
-            </div>
-
-            <div id="tacticalActionsOverlay" class="tactical-actions-overlay">
-              <button type="button" class="tactical-act-btn" onclick="triggerTacticalRuleDistillUI()" title="Distill pending corrections into AGENTS.md / learned rules">⚡ Distill Rules</button>
-              <button type="button" class="tactical-act-btn" onclick="exportCrossIdeHandoffUI()" title="Export cross-IDE HANDOFF.md & copy resume prompt">⇄ Handoff.md</button>
-              <button type="button" class="tactical-act-btn" onclick="toggleTacticalTelegramPopover()" title="Configure Telegram Voice & Quick Intake Bot">⚙ Telegram</button>
-              <button type="button" class="tactical-act-btn" id="btnTacAutoOrbit" onclick="toggleTacticalAutoOrbit()" title="Alternar rotação automática suave">◎ Auto</button>
-              <button type="button" class="tactical-act-btn" id="btnTacToggleDock" onclick="toggleTacticalWidgetsDock()" title="Recolher/Mostrar barra inferior de 6 widgets para ecrã 3D máximo">▾ Widgets</button>
-              <button type="button" class="tactical-act-btn" onclick="resetTacticalCamera()" title="Voltar à vista panorâmica inicial (Tecla R)">⟳ Reset 3D</button>
-            </div>
-
-            <div id="tacticalNavHint" style="position:absolute; right:10px; bottom:8px; z-index:4; pointer-events:none; font-size:8.5px; color:#a1a1aa; background:rgba(6,7,11,0.72); border:1px solid rgba(255,106,0,0.22); border-radius:5px; padding:3px 8px; letter-spacing:0.03em;">
-              Drag: Look/Orbit · Right/Shift+Drag: Pan · Scroll / WASD+QE: Free-Fly · DblClick: Fly To · R: Reset
-            </div>
-
-            <div id="tacticalTelegramPopover" class="tactical-telegram-popover">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-                <span style="font-size:10px; font-weight:800; color:#ff8c1a; letter-spacing:0.06em;">⚙ TELEGRAM BOT INTAKE</span>
-                <button type="button" class="tactical-mini-btn" style="padding:1px 5px;" onclick="toggleTacticalTelegramPopover()">✕</button>
+            <!-- MINIMALIST TOP OVERLAY HUD -->
+            <div class="spatial-top-hud">
+              <div class="spatial-top-left">
+                <div class="spatial-tab-strip">
+                  <button type="button" class="spatial-tab-btn active" id="btnSpatialModeCerebro" onclick="setBrainSpatialSubMode('cerebro')" title="Cérebro 3D Espacial com física de galáxias por projeto">Cérebro</button>
+                  <button type="button" class="spatial-tab-btn" id="btnSpatialModeHolograma" onclick="setBrainSpatialSubMode('holograma')" title="Modo Holograma com grelha orbital ciano e ligações realçadas">Holograma</button>
+                  <button type="button" class="spatial-tab-btn" onclick="setBrainViewStyle('blueprint')" title="Mapa 2D Estruturado (Quadro Arquitetónico)">Mapa 2D</button>
+                  <button type="button" class="spatial-tab-btn" onclick="setBrainViewStyle('bento')" title="Galeria Bento de Memórias">Galeria</button>
+                  <button type="button" class="spatial-tab-btn" onclick="toggleBrainDrawer('left')" title="Abrir/Fechar Explorador lateral de pastas">Vault</button>
+                </div>
+                <div class="spatial-search-box">
+                  <span style="color:#64748b; font-size:11px;">⌕</span>
+                  <input type="text" id="brainSpatialSearchInput" placeholder="Buscar por nome ou assunto" oninput="onBrainSpatialSearchInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();onBrainSpatialSearchEnter();}" />
+                </div>
               </div>
-              <div style="display:flex; flex-direction:column; gap:6px;">
+
+              <div class="spatial-top-right">
+                <div class="spatial-summary-line" id="brainSpatialSummaryTxt">A sincronizar Cérebro 3D...</div>
+                <div class="spatial-controls-row">
+                  <select id="brainSpatialWsSelect" class="spatial-ctrl-select" onchange="onBrainSpatialWsDropdownChange(this.value)" title="Focar numa galáxia/projeto específico">
+                    <option value="all">Tudo</option>
+                  </select>
+                  <button type="button" class="spatial-ctrl-btn active" id="btnSpatialLinksToggle" onclick="toggleBrainSpatialLinks()" title="Mostrar/Ocultar arcos sinápticos 3D">☍ Ligações</button>
+                  <button type="button" class="spatial-ctrl-btn" id="btnTacToggleDock" onclick="toggleTacticalWidgetsDock()" title="Mostrar/Recolher barra de 6 widgets de telemetria">⊞ Widgets</button>
+                  <button type="button" class="spatial-ctrl-btn active" id="btnTacAutoOrbit" onclick="toggleTacticalAutoOrbit()" title="Alternar rotação orbital suave">◎</button>
+                  <button type="button" class="spatial-ctrl-btn" onclick="resetTacticalCamera()" title="Recentrar vista galáctica (Tecla R)">⟳</button>
+                  <button type="button" class="spatial-ctrl-btn" onclick="toggleTacticalTelegramPopover()" title="Ações rápidas: Distill Rules, HANDOFF.md & Telegram">⚙</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- BOTTOM-LEFT TRANSPARENT WORKSPACE LEGEND -->
+            <div id="tacticalLegendOverlay" class="tactical-legend-overlay">
+              <div style="font-size:10px; color:#64748b;">A carregar projetos...</div>
+            </div>
+
+            <!-- BOTTOM-CENTER FLOATING GLASS ASK BAR ("Pergunte ao Engram e veja de onde vem a resposta") -->
+            <div class="spatial-ask-dock">
+              <div id="brainSpatialAnswerCard" class="spatial-answer-card">
+                <div class="spatial-answer-hdr">
+                  <div id="brainSpatialAnswerMeta">✦ Fontes iluminadas no Cérebro 3D</div>
+                  <button type="button" class="spatial-ctrl-btn" style="padding:1px 6px; font-size:9.5px;" onclick="clearBrainSpatialAnswer()" title="Fechar e limpar feixes">✕</button>
+                </div>
+                <div id="brainSpatialAnswerBody" class="spatial-answer-body"></div>
+              </div>
+
+              <div class="spatial-ask-bar">
+                <input type="text" id="brainSpatialAskInput" placeholder="Pergunte ao Engram e veja de onde vem a resposta" onkeydown="if(event.key==='Enter'){event.preventDefault();submitBrainSpatialAskUI();}" />
+                <button type="button" id="btnBrainSpatialAsk" class="spatial-ask-send" onclick="submitBrainSpatialAskUI()" title="Pesquisar com Neural Cortex + HippoRAG e iluminar fontes no 3D">↑</button>
+              </div>
+            </div>
+
+            <!-- FLOATING STAR HOVER TOOLTIP -->
+            <div id="brainSpatialTooltip" class="spatial-hover-tooltip"></div>
+
+            <!-- QUICK TOOLS & TELEGRAM POPOVER -->
+            <div id="tacticalTelegramPopover" class="tactical-telegram-popover">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:10px; font-weight:800; color:#7dd3fc; letter-spacing:0.06em;">⚙ AÇÕES &amp; TELEGRAM INTAKE</span>
+                <button type="button" class="spatial-ctrl-btn" style="padding:1px 6px; font-size:9px;" onclick="toggleTacticalTelegramPopover()">✕</button>
+              </div>
+              <div style="display:flex; gap:5px; margin-bottom:8px;">
+                <button type="button" class="spatial-ctrl-btn" style="flex:1; font-size:9.5px;" onclick="triggerTacticalRuleDistillUI()">⚡ Distill Rules</button>
+                <button type="button" class="spatial-ctrl-btn" style="flex:1; font-size:9.5px;" onclick="exportCrossIdeHandoffUI()">⇄ Handoff.md</button>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid rgba(148,163,184,0.14); padding-top:7px;">
                 <input type="password" id="tacTgBotToken" class="tactical-input" placeholder="Bot Token (123456:ABC...)" autocomplete="off" />
                 <input type="text" id="tacTgChatId" class="tactical-input" placeholder="Chat ID (e.g. 987654321)" />
                 <label style="display:flex; align-items:center; gap:6px; font-size:9.5px; color:#d4d4d8; cursor:pointer;">
-                  <input type="checkbox" id="tacTgEnabled" style="accent-color:#ff6a00;" />
+                  <input type="checkbox" id="tacTgEnabled" style="accent-color:#38bdf8;" />
                   <span>Enable live Telegram polling bridge</span>
                 </label>
                 <div style="display:flex; justify-content:flex-end; gap:5px; margin-top:2px;">
-                  <button type="button" class="tactical-mini-btn" onclick="saveTacticalTelegramConfigUI()">Save Config</button>
+                  <button type="button" class="spatial-ctrl-btn active" style="font-size:9.5px;" onclick="saveTacticalTelegramConfigUI()">Save Config</button>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 6 LOWER TACTICAL WIDGETS -->
-          <div class="tactical-widgets-grid">
+          <!-- 6 LOWER TELEMETRY WIDGETS (COLLAPSED BY DEFAULT FOR 100% CLEAN FULLSCREEN BRAIN) -->
+          <div class="tactical-widgets-grid collapsed">
             <!-- Widget 1: Category Distribution -->
             <div id="tacWidgetBars" class="tactical-widget-card">
               <div class="tactical-widget-hdr">
@@ -4166,10 +4186,12 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       });
 
       const tacEl = document.getElementById('tacticalCortexShell');
+      const wrapEl = document.getElementById('canvasWrap');
       const bentoEl = document.getElementById('brainBentoGallery');
       const canvasEl = document.getElementById('brainGraph');
       const jumpBarEl = document.getElementById('blueprintQuickJumpBar');
 
+      if (wrapEl) wrapEl.classList.toggle('is-spatial-brain', style === 'tactical');
       if (tacEl) tacEl.style.display = style === 'tactical' ? 'flex' : 'none';
       if (canvasEl) canvasEl.style.display = (style === 'tactical' || style === 'bento') ? 'none' : 'block';
       if (jumpBarEl) jumpBarEl.style.display = (style === 'tactical' || style === 'bento') ? 'none' : 'flex';
@@ -17412,6 +17434,7 @@ ${rulesSection}`;
     }
 
     function bindTacticalCanvasInteractions() {
+      if (document.getElementById('tacticalCortexShell')?.classList.contains('spatial-brain-mode')) return;
       if (tacticalInteractionsBound) return;
       const tacCanvas = document.getElementById('tacticalGraphCanvas');
       if (!tacCanvas) return;
@@ -17597,6 +17620,10 @@ ${rulesSection}`;
     }
 
     function startTactical3DLoop() {
+      if (document.getElementById('tacticalCortexShell')?.classList.contains('spatial-brain-mode')) {
+        if (typeof window.startBrainGalaxy3DLoop === 'function') window.startBrainGalaxy3DLoop();
+        return;
+      }
       resizeTacticalCanvas();
       if (!tacticalNodes3D.length && graphData && graphData.nodes && graphData.nodes.length) {
         buildTactical3DScene();
@@ -18822,5 +18849,6 @@ ${rulesSection}`;
     }, 1200);
   </script>
   <script src="/static/js/neural_studio.js"></script>
+  <script src="/static/js/brain_galaxy3d.js"></script>
 </body>
 </html>

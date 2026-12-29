@@ -66,6 +66,11 @@ def test_static_asset_resolver_blocks_path_traversal() -> None:
     raw_js, js_mime = js_asset
     assert "javascript" in js_mime and b"fetchNeuralStudioPage" in raw_js
 
+    galaxy_asset = resolve_static_asset(str(REPO_ROOT), "/static/js/brain_galaxy3d.js")
+    assert galaxy_asset is not None
+    raw_gal, gal_mime = galaxy_asset
+    assert "javascript" in gal_mime and b"buildBrainGalaxy3DScene" in raw_gal and b"submitBrainSpatialAskUI" in raw_gal
+
 
 def test_security_regressions_app_bind_and_do_delete() -> None:
     app_src = (REPO_ROOT / "app.py").read_text(encoding="utf-8")
