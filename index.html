@@ -24,7 +24,7 @@
       <div style="display:flex; flex-direction:column; line-height:1.15; max-width:225px; overflow:hidden;">
         <div style="display:flex; align-items:center; gap:6px;">
           <span style="font-size:12.5px; font-weight:800; letter-spacing:0.01em; color:#f4f4f5; white-space:nowrap; text-transform:uppercase;">Engram</span>
-          <span class="brand-badge">OS v12.0</span>
+          <span class="brand-badge">OS v12.2</span>
         </div>
         <span style="font-size:9px; color:#71717a; font-family:var(--font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="lblTopSubConcept">Universal AI Memory &amp; Swarm OS</span>
       </div>
@@ -42,8 +42,8 @@
     </button>
 
     <div class="top-actions" style="gap:6px;">
-      <button class="btn" id="btnOpenToolsPhysicsModal" onclick="openBrainToolsModal()" title="Abrir Centro Unificado de Ferramentas, Física de Órbitas, AST, Orbit OS e Quota 5h">
-        <span style="color:#a1a1aa; font-family:var(--font-mono);">⚙</span> Motor &amp; Física
+      <button class="btn" id="btnOpenToolsPhysicsModal" onclick="openBrainToolsModal()" title="Abrir Centro de Sistema, Física de Órbitas, AST, Orbit OS e Diagnóstico">
+        <span style="color:#a1a1aa; font-family:var(--font-mono);">⚙</span> Sistema
       </button>
       <button class="btn btn-primary" onclick="openMemoryModal()">
         + Nova Memória
@@ -54,57 +54,66 @@
   <!-- v7.0 STUDIO SHELL BODY (LEFT RAIL DOCK + MAIN STAGE VIEWPORT) -->
   <div class="studio-shell-body" id="studioShellBody">
 
-    <!-- LEFT VERTICAL NAVIGATION RAIL DOCK -->
+    <!-- LEFT VERTICAL NAVIGATION RAIL DOCK (STREAMLINED v12.2 HIERARCHY) -->
     <nav class="studio-rail-dock" id="studioRailDock" aria-label="Navegação Principal do Studio">
-      <div style="display:flex; flex-direction:column; gap:2px;">
-        <div class="studio-rail-section-lbl">Workspaces</div>
+      <div style="display:flex; flex-direction:column; gap:6px; min-height:0; overflow-y:auto;">
+        <div class="studio-rail-section-lbl">Core</div>
         <div class="view-tabs">
-          <button class="view-tab active" id="tabBtnGraph" onclick="switchMainView('graph')" title="Atalho: Tecla 1">
+          <button class="view-tab active" id="tabBtnGraph" onclick="switchMainView('graph')" title="Córtex 3D &amp; Memórias [Atalho: 1]">
             <span class="rail-idx">01</span>
             <span>Córtex</span>
           </button>
-          <button class="view-tab" id="tabBtnSwarm" onclick="switchMainView('swarm')" title="Atalho: Tecla 2">
+          <button class="view-tab" id="tabBtnSwarm" onclick="switchMainView('swarm')" title="Orquestração Swarm &amp; Bridge /swarm [Atalho: 2]">
             <span class="rail-idx">02</span>
             <span>Swarm</span>
             <span class="pulse-dot" style="margin-left:auto;"></span>
           </button>
-          <button class="view-tab" id="tabBtnOffice" onclick="switchMainView('office')" title="Atalho: Tecla 3">
+          <button class="view-tab" id="tabBtnOffice" onclick="switchMainView('office')" title="Office Studio 3D Arquitetónico [Atalho: 3]">
             <span class="rail-idx">03</span>
             <span>Office 3D</span>
           </button>
-          <button class="view-tab" id="tabBtnSelfLearn" onclick="switchMainView('selflearn')" title="Ver onde o Self-Learn está ativo e o Pipeline Neural Gráfico a trabalhar em tempo real (Atalho: Tecla 4)">
+          <button class="view-tab" id="tabBtnTasks" onclick="switchMainView('tasks')" title="Tasks, Subagentes &amp; DOTS DAG [Atalho: 7]">
             <span class="rail-idx">04</span>
-            <span>Self-Learn</span>
-          </button>
-          <button class="view-tab" id="tabBtnPromptForge" onclick="switchMainView('promptforge')" title="Estúdio de Criação e Otimização de Prompts com contexto do Brain + Self-Learn para colar no Antigravity (Atalho: Tecla 5)">
-            <span class="rail-idx">05</span>
-            <span>Prompt Forge</span>
-          </button>
-          <button class="view-tab" id="tabBtnVault" onclick="switchMainView('vault')" title="Vault &amp; Defuddle Studio — 6 Painéis (Obsidian .MD + Defuddle + Globo 3D + Importer + Skills MD/Bases/Canvas + AGENTS.md) [Atalho: Tecla 6]">
-            <span class="rail-idx">06</span>
-            <span>Vault 6x</span>
-          </button>
-          <button class="view-tab" id="tabBtnTasks" onclick="switchMainView('tasks')" title="Página Dedicada de Tasks, Subagentes, Swarm &amp; DOTS DAG Studio [Atalho: Tecla 7]">
-            <span class="rail-idx">07</span>
             <span>Tasks (<span id="topTabTasksCount">0</span>)</span>
             <span class="pulse-dot" id="topTasksPulse" style="background:#10b981; margin-left:auto;"></span>
           </button>
-          <button class="view-tab" id="tabBtnNeural" onclick="switchMainView('neural')" title="Página Dedicada Engram v11.0 Local Neural Cortex (ONNX + sqlite-vec + MLP Pessoal + HippoRAG + Bi-Temporal) [Atalho: Tecla 8]">
-            <span class="rail-idx">08</span>
-            <span>Neural Cortex</span>
+          <button class="view-tab" id="tabBtnNeural" onclick="switchMainView('neural')" title="Local Neural Cortex (ONNX + sqlite-vec + MLP + HippoRAG) [Atalho: 8]">
+            <span class="rail-idx">05</span>
+            <span>Neural</span>
             <span class="pulse-dot" id="topNeuralPulse" style="background:#ff6a00; margin-left:auto;"></span>
           </button>
         </div>
+
+        <details class="rail-lab-group" id="railLabGroup">
+          <summary class="rail-lab-summary" title="Ferramentas secundárias de Lab, Prompts e Vault Markdown">
+            <span>Estúdio &amp; Lab</span>
+            <span class="rail-lab-count">3 ▾</span>
+          </summary>
+          <div class="view-tabs" style="margin-top:3px;">
+            <button class="view-tab" id="tabBtnSelfLearn" onclick="switchMainView('selflearn')" title="Pipeline Gráfico de Auto-Aprendizagem &amp; Sentinel [Atalho: 4]">
+              <span class="rail-idx">SL</span>
+              <span>Self-Learn</span>
+            </button>
+            <button class="view-tab" id="tabBtnPromptForge" onclick="switchMainView('promptforge')" title="Estúdio de Otimização de Prompts [Atalho: 5]">
+              <span class="rail-idx">PF</span>
+              <span>Prompt Forge</span>
+            </button>
+            <button class="view-tab" id="tabBtnVault" onclick="switchMainView('vault')" title="Vault Markdown (.brain_vault), Defuddle &amp; AGENTS.md [Atalho: 6]">
+              <span class="rail-idx">VT</span>
+              <span>Vault MD</span>
+            </button>
+          </div>
+        </details>
       </div>
 
       <div class="studio-rail-bottom">
-        <div class="studio-rail-section-lbl">Sistemas</div>
-        <button type="button" class="view-tab" onclick="openOrbitOsModal()" title="Abrir Orbit Agent OS & Mission Control Inbox">
+        <div class="studio-rail-section-lbl">Diagnóstico</div>
+        <button type="button" class="view-tab" onclick="openOrbitOsModal()" title="Orbit Agent OS &amp; Mission Control Inbox">
           <span class="rail-idx">OS</span>
-          <span>Orbit Mission</span>
+          <span>Orbit OS</span>
         </button>
-        <button type="button" class="view-tab" onclick="openAstInspectorModal()" title="Abrir Explorador Cirúrgico AST, Blast Radius &amp; Graphify BFS [Atalho: Tecla 9]">
-          <span class="rail-idx">09</span>
+        <button type="button" class="view-tab" onclick="openAstInspectorModal()" title="Explorador Cirúrgico AST, Blast Radius &amp; Graphify BFS [Atalho: 9]">
+          <span class="rail-idx">AST</span>
           <span>AST &amp; BFS</span>
         </button>
       </div>
@@ -965,53 +974,44 @@
        ========================================================================= -->
   <div class="office-workspace office-spatial-studio" id="officeWorkspace">
     <div class="office-stage" id="officeStageWrap">
-      <!-- Single Floating Glass Top Control Bar -->
+      <!-- Single Floating Glass Top Control Bar (Streamlined v12.2) -->
       <div class="office-hud-top">
         <div class="office-studio-left">
           <span class="office-studio-title">03 // OFFICE STUDIO</span>
           <div class="office-kpi-strip">
-            <div class="office-badge" title="Total de Agentes no Floor">
-              Frota: <strong id="offStatTotal" style="color:#f8fafc;">0</strong>
-            </div>
-            <div class="office-badge" style="cursor:pointer;" onclick="setOfficeRosterFilter('working'); toggleOfficeInspectorDrawer(true);" title="Agentes atualmente em execução">
+            <div class="office-badge" style="cursor:pointer;" onclick="setOfficeRosterFilter('working'); toggleOfficeInspectorDrawer(true);" title="Agentes ativos / total da frota">
               <span class="pulse-dot"></span>
-              Ativos: <strong id="offStatWorking" style="color:#34d399;">0</strong>
+              <strong id="offStatWorking" style="color:#34d399;">0</strong><span style="color:#64748b;">/</span><strong id="offStatTotal" style="color:#f8fafc;">0</strong>
             </div>
-            <div class="office-badge office-kpi-secondary" style="cursor:pointer;" onclick="setOfficeRosterFilter('paused'); toggleOfficeInspectorDrawer(true);" title="Agentes em standby/lounge">
-              Standby: <strong id="offStatPaused" style="color:#fbbf24;">0</strong>
-            </div>
-            <div class="office-badge office-kpi-secondary" title="Sessões e subagentes reais detetados">
-              Sessões: <strong id="offStatConvs" style="color:#38bdf8;">0</strong>
-            </div>
-            <div class="office-badge office-kpi-secondary" style="cursor:pointer;" onclick="switchMainView('tasks')" title="Abrir Página 07 Tasks &amp; DOTS DAG">
-              Tasks: <strong id="offStatTasks" style="color:#6ee7b7;">0</strong>
-            </div>
-            <div class="office-badge" title="FPS real medido do motor espacial 3D">
+            <div class="office-badge" title="FPS real medido do motor WebGL2 3D">
               <strong id="offStatFps" style="color:#cbd5e1;">-- FPS</strong>
             </div>
-            <div class="office-badge" id="offStatCullBadge" style="cursor:pointer;" onclick="toggleOfficeFrustumCulling()" title="Frustum Culling 3D (clique para alternar)">
-              <strong id="offStatCulled" style="color:#38bdf8;">0/0 Vis</strong>
-              <span id="offStatCullSaved" style="font-size:9px; color:#34d399; margin-left:2px;"></span>
-            </div>
+            <!-- Hidden live telemetry mirrors (keeps all stats & tests 100% synced without header clutter) -->
+            <span style="display:none;" aria-hidden="true">
+              <strong id="offStatPaused">0</strong>
+              <strong id="offStatConvs">0</strong>
+              <strong id="offStatTasks">0</strong>
+              <span id="offStatCullBadge"><strong id="offStatCulled">0/0 Vis</strong><span id="offStatCullSaved"></span></span>
+            </span>
           </div>
 
           <div class="office-zone-tabs" role="group" aria-label="Zonas do Office 3D">
             <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('overview')">Geral</button>
             <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('command')">Core</button>
             <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('swarm_wing')">Engenharia</button>
-            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('desks')">Sessões</button>
             <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('lounge')">Lounge</button>
+            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('mcp_room')">Servidores</button>
           </div>
         </div>
 
         <div class="office-studio-right">
+          <button type="button" class="office-btn" id="btnOfficeLightMode" onclick="toggleOfficeLightingMode()" title="Alternar iluminação arquitetónica 3D (Noite ↔ Dia)">
+            🌙 Noite
+          </button>
           <button class="office-btn" id="btnOfficeFollow" onclick="toggleOfficeFollowMode()" aria-pressed="false" title="Acompanhar agente selecionado com a câmara">
             🎯 Follow
           </button>
-          <button class="office-btn" id="btnOfficeFloorWing" onclick="cycleOfficeFloorWing()" title="Alternar Ala 3D (Ala A / Ala B / Frota 48)">
-            Ala A
-          </button>
-          <button type="button" class="office-btn" id="btnToggleOfficeAdv" onclick="toggleStudioAdvDrawer('officeAdvCamDrawer', this)" title="Opções 3D, Heatmap, Radar e Controlos da Equipa">
+          <button type="button" class="office-btn" id="btnToggleOfficeAdv" onclick="toggleStudioAdvDrawer('officeAdvCamDrawer', this)" title="Câmara, Heatmap, Alas e Controlos da Equipa">
             Opções ▾
           </button>
           <button type="button" class="office-btn primary" id="btnToggleOfficeInspector" onclick="toggleOfficeInspectorDrawer()" aria-pressed="false" title="Abrir/Fechar Painel Inspetor &amp; Roster">
@@ -1019,20 +1019,23 @@
           </button>
 
           <div class="studio-adv-drawer" id="officeAdvCamDrawer">
-            <button class="office-btn primary" id="btnOfficeFrustumCull" onclick="toggleOfficeFrustumCulling()" aria-pressed="true">👁️ Culling: ON</button>
+            <div class="office-drawer-sec">Câmara &amp; Visual 3D</div>
             <button class="office-btn" id="btnOfficeAutoRotate" onclick="toggleOfficeAutoRotate()">🔄 Orbit 360°</button>
             <button class="office-btn primary" id="btnOfficeHeatmap" onclick="toggleOfficeHeatmap3D()">🔥 Heatmap: ON</button>
             <button class="office-btn" id="btnPulseHoloTowers" onclick="pulseOfficeHoloTowers3D()">🗼 Pulso Torres</button>
             <button class="office-btn" id="btnToggleOfficeRadar" onclick="toggleOfficeRadarOverlay()">📡 Radar 2D</button>
+            <button class="office-btn" id="btnOfficeFloorWing" onclick="cycleOfficeFloorWing()">🏢 Ala A</button>
+            <button class="office-btn primary" id="btnOfficeFrustumCull" onclick="toggleOfficeFrustumCulling()" aria-pressed="true">👁️ Culling: ON</button>
+            <button class="office-btn" onclick="setOfficeCameraPreset('desks')">💬 Sessões</button>
             <button class="office-btn" id="btnOfficeSound" onclick="toggleOfficeSound3D()">🔇 Som: OFF</button>
-            <button class="office-btn" onclick="setOfficeCameraPreset('mcp_room')">🖥️ Rack MCP</button>
-            <button class="office-btn" onclick="replayOfficeTimeline()">⏪ Replay</button>
+            <div class="office-drawer-sec">Equipa &amp; Operações</div>
             <button class="office-btn primary" onclick="triggerSwarmFromOffice()">⚡ Swarm Run</button>
             <button class="office-btn emerald" onclick="spawnNewOfficeConversationAgent()">➕ Agente 3D</button>
             <button class="office-btn" onclick="triggerOfficeTeamAction('work_all')">💻 Trabalhar</button>
             <button class="office-btn" onclick="triggerOfficeTeamAction('pause_all')">☕ Standby</button>
             <button class="office-btn" onclick="triggerOfficeTeamAction('complete_all_tasks')">✅ Concluir</button>
             <button class="office-btn" onclick="triggerOfficeTeamAction('clear_simulated')">🧹 Limpar</button>
+            <button class="office-btn" onclick="replayOfficeTimeline()" style="grid-column:span 2; justify-content:center;">⏪ Replay Timeline</button>
           </div>
         </div>
       </div>
@@ -2230,35 +2233,35 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
     </div><!-- /studioStageViewport -->
   </div><!-- /studioShellBody -->
 
-  <!-- v7.0 IDE STATUS BAR (CURSOR / LINEAR STYLE TELEMETRY & QUOTA 5H STRIP) -->
+  <!-- v12.2 STREAMLINED IDE STATUS BAR (ONLY ESSENTIAL TELEMETRY) -->
   <footer class="studio-statusbar" id="studioStatusBar">
     <div class="metrics-strip">
-      <div class="metric-pill" id="sseStatusBadge" title="Stream Real-Time Server-Sent Events (/api/events) + Router Jev-Mem System-1">
+      <div class="metric-pill" id="sseStatusBadge" title="Stream Real-Time Server-Sent Events (/api/events)">
         <span style="color:#34d399; font-weight:700;">● SSE</span>
         <span style="color:var(--text-dim);">·</span>
         <strong id="statLatency" style="color:#38bdf8;">0.01ms</strong>
       </div>
-      <div class="metric-pill" title="Total de Memórias e Sinapses no Grafo">
-        🧠 <strong id="statMemories">0</strong> memórias · <strong id="statLinks">0</strong> sinapses
+      <div class="metric-pill" title="Total de Memórias e Sinapses no Córtex">
+        🧠 <strong id="statMemories">0</strong> mem · <strong id="statLinks">0</strong> links
       </div>
-      <button type="button" class="metric-pill" id="btnTokenDietHud" onclick="openInspectorModal()" style="cursor:pointer; color:#6ee7b7;" title="5 Otimizações de Poupança de Tokens Ativas: Session Delta (-64%), TOON Telegráfico (-31%), Corte Top-K, Pointers AST :Lstart-end e Modo Micro-Prompt (<90 tok). Clique para inspecionar e simular!">
-        ⚡ <strong id="statTokenDietBadge">Delta Cache</strong> · <span style="font-size:9.5px; color:#a7f3d0;">TOON+Static</span>
+      <button type="button" class="metric-pill" id="btnTokenDietHud" onclick="openInspectorModal()" style="cursor:pointer; color:#6ee7b7;" title="Poupança de Tokens: Session Delta + TOON + Static Prefix Cache. Clique para inspecionar.">
+        ⚡ <strong id="statTokenDietBadge">Delta Cache</strong>
       </button>
-      <button type="button" class="metric-pill" id="topRuntimeModelPill" onclick="openInspectorModal(); setTimeout(() => { document.getElementById('multiPlatformRuntimePanel')?.scrollIntoView({behavior:'smooth'}); }, 200);" style="cursor:pointer; color:#a5b4fc; border-color:rgba(129,140,248,0.38); background:rgba(99,102,241,0.10);" title="Runtime detetado automaticamente (Plataforma · Modelo Cloud/Local · SO). Clique para abrir o painel Multi-Platform &amp; Local LLM Bridge.">
+      <button type="button" class="metric-pill" id="topRuntimeModelPill" onclick="openInspectorModal(); setTimeout(() => { document.getElementById('multiPlatformRuntimePanel')?.scrollIntoView({behavior:'smooth'}); }, 200);" style="cursor:pointer; color:#a5b4fc; border-color:rgba(129,140,248,0.38); background:rgba(99,102,241,0.10);" title="Runtime ativo detetado (Modelo do Plano &amp; Ponte IDE). Clique para configurar.">
         🚀 <strong id="topRuntimeModelTxt">Runtime: A detetar...</strong>
       </button>
-      <button type="button" class="metric-pill" id="btnSelfLearnTopBadge" onclick="switchMainView('selflearn')" style="cursor:pointer; color:#e9d5ff;" title="Auto-Aprendizagem Recursiva & Sentinel Proativo por Projeto (Self-Learn v4.9 · '1 task running'). Clique para abrir a página gráfica do Self-Learn!">
-        🧬 <strong id="topSelfLearnBadgeTxt">Self-Learn · a carregar...</strong>
-      </button>
-      <button type="button" class="metric-pill" id="topQuota5hRadarPill" onclick="refreshQuota5hRadarUI(true)" style="cursor:pointer; color:#bae6fd;" title="Radar de Quota 5h & Burn Rate em tempo real (analisa transcripts.jsonl ativos nas últimas 5h + poupança Brain). Clique para atualizar!">
+      <button type="button" class="metric-pill" id="topQuota5hRadarPill" onclick="refreshQuota5hRadarUI(true)" style="cursor:pointer; color:#bae6fd;" title="Radar de Quota 5h &amp; Burn Rate em tempo real. Clique para atualizar.">
         ⏱️ <strong id="topQuota5hTxt">Quota 5h: --</strong>
+      </button>
+      <button type="button" class="metric-pill" id="btnSelfLearnTopBadge" onclick="switchMainView('selflearn')" style="display:none; cursor:pointer; color:#e9d5ff;" title="Auto-Aprendizagem &amp; Sentinel">
+        🧬 <strong id="topSelfLearnBadgeTxt">Self-Learn</strong>
       </button>
       <div class="metric-pill" style="display:none;"><strong id="statSaved">+0 tok</strong><strong id="statWindow5h">Reset 5h</strong></div>
     </div>
 
     <div class="studio-statusbar-right">
-      <span id="footerTechSpec" style="font-size:9.5px; color:#64748b; white-space:nowrap;">SQLite WAL mmap: 256MB · LSH-128D + RRF</span>
-      <button class="metric-pill" id="btnLangSwitcher" onclick="toggleBrainLanguageUI()" style="cursor:pointer; color:#7dd3fc; font-family:var(--font-mono); font-weight:800; flex-shrink:0; white-space:nowrap;" title="Alternar Idioma da Interface e Prompt Forge (PT-PT ⇄ EN-EN)">
+      <span id="footerTechSpec" style="display:none;">SQLite WAL mmap: 256MB · LSH-128D + RRF</span>
+      <button class="metric-pill" id="btnLangSwitcher" onclick="toggleBrainLanguageUI()" style="cursor:pointer; color:#7dd3fc; font-family:var(--font-mono); font-weight:800; flex-shrink:0; white-space:nowrap;" title="Alternar Idioma da Interface (PT-PT ⇄ EN-EN)">
         🇵🇹 PT-PT
       </button>
     </div>
@@ -7211,6 +7214,11 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       else if (normView === 'tasks') activeMainView = 'tasks';
       else if (normView === 'neural' || normView === 'neuralcortex' || normView === 'mlp') activeMainView = 'neural';
       else activeMainView = 'graph';
+
+      const labGroup = document.getElementById('railLabGroup');
+      if (labGroup && (activeMainView === 'selflearn' || activeMainView === 'promptforge' || activeMainView === 'vault')) {
+        labGroup.open = true;
+      }
 
       const gWs = document.getElementById('graphWorkspace');
       const sWs = document.getElementById('swarmWorkspace');
