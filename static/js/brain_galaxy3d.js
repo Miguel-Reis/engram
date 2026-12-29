@@ -59,6 +59,9 @@ const brainGalaxyState = {
   // Active neural answer beams from Central Core (0,0,0) -> answering nodes
   answerBeams: [],         // [{ nodeIdx, dbId, score, isMultiHop, color, topic, workspace }]
   answerQuery: '',
+  // Live-arriving star birth pulses (dbId -> performance.now() timestamp) & zoom reticle
+  freshPulses: new Map(),
+  zoomReticle: { x: 0, y: 0, untilMs: 0, zoomIn: true },
   // Physics energy & sleep gate (saves CPU once settled)
   physicsEnergy: 1.0,
   physicsStepsRemaining: 160,
@@ -155,8 +158,18 @@ function _projectGalaxy3D(x, y, z, cx, cy, camX, camY, camZ, cosY, sinY, cosP, s
   };
 }
 
-function buildBrainGalaxy3DScene() {
+function buildBrainGalaxy3DScene(opts = {}) {
   const st = brainGalaxyState;
+  const preserveExistingPos = Boolean(opts && opts.preserveExistingPos);
+  const prevPosById = new Map();
+  if (preserveExistingPos && st.count > 0 && st.nodes.length === st.count) {
+    for (let i = 0; i < st.count; i++) {
+      const nd = st.nodes[i];
+      if (nd && nd.id != null) {
+        prevPosById.set(nd.id, [st.posX[i], st.posY[i], st.posZ[i]]);
+      }
+    }
+  }
   const rawNodes = (typeof graphData !== 'undefined' && graphData && Array.isArray(graphData.nodes)) ? graphData.nodes : [];
   const rawLinks = (typeof graphData !== 'undefined' && graphData && Array.isArray(graphData.links)) ? graphData.links : [];
 
@@ -298,10 +311,23 @@ function buildBrainGalaxy3DScene() {
     st.homeY[i] = hy;
     st.homeZ[i] = hz;
 
-    // Slight initial offset so physics gently breathes & settles into formation on load!
-    st.posX[i] = hx + (Math.cos(theta) * 0.045);
-    st.posY[i] = hy + (u * 0.025);
-    st.posZ[i] = hz + (Math.sin(theta) * 0.045);
+    const prevP = preserveExistingPos ? prevPosById.get(n.id) : null;
+    if (prevP) {
+      // Keep existing stars calm at their exact settled 3D coordinates during live updates!
+      st.posX[i] = prevP[0];
+      st.posY[i] = prevP[1];
+      st.posZ[i] = prevP[2];
+    } else if (preserveExistingPos) {
+      // Brand-new live memory arrives smoothly from near the Engram core into its project galaxy!
+      st.posX[i] = hx * 0.45;
+      st.posY[i] = hy - 0.18;
+      st.posZ[i] = hz * 0.45;
+    } else {
+      // Slight initial offset so physics gently breathes & settles into formation on initial load!
+      st.posX[i] = hx + (Math.cos(theta) * 0.045);
+      st.posY[i] = hy + (u * 0.025);
+      st.posZ[i] = hz + (Math.sin(theta) * 0.045);
+    }
     st.velX[i] = 0;
     st.velY[i] = 0;
     st.velZ[i] = 0;
@@ -403,10 +429,32 @@ function buildBrainGalaxy3DScene() {
   }
 
   st._dbIdToIdx = dbIdToIdx;
-  wakeBrainGalaxyPhysics(110, 0.0);
+  wakeBrainGalaxyPhysics(preserveExistingPos ? 55 : 110, 0.0);
   _renderSpatialWorkspaceLegendAndControls();
   _bindBrainGalaxyInteractions();
 }
+
+function onBrainGalaxyLiveMemoriesAdded(addedDbIds = [], addedItems = []) {
+  const st = brainGalaxyState;
+  const now = performance.now();
+  const ids = Array.isArray(addedDbIds) ? addedDbIds : [];
+  for (let i = 0; i < ids.length; i++) {
+    const numId = Number(ids[i] || 0);
+    if (numId > 0) st.freshPulses.set(numId, now);
+  }
+  if (Array.isArray(addedItems)) {
+    for (let i = 0; i < addedItems.length; i++) {
+      const numId = Number((addedItems[i] && addedItems[i].id) || 0);
+      if (numId > 0) st.freshPulses.set(numId, now);
+    }
+  }
+  if (st.freshPulses.size > 0) {
+    wakeBrainGalaxyPhysics(75, 0.0);
+    if (typeof lastUserActivityMs !== 'undefined') lastUserActivityMs = now;
+    startBrainGalaxy3DLoop();
+  }
+}
+window.onBrainGalaxyLiveMemoriesAdded = onBrainGalaxyLiveMemoriesAdded;
 
 function _stepBrainGalaxyPhysics() {
   const st = brainGalaxyState;
@@ -831,10 +879,15 @@ function _bindBrainGalaxyInteractions() {
       if (st.dragMode === 'pan') {
         const cosY = Math.cos(st.cam.targetYaw);
         const sinY = Math.sin(st.cam.targetYaw);
-        const sp = Math.max(0.002, st.cam.targetDist * 0.0014);
-        st.cam.targetPivotX -= cosY * dx * sp;
-        st.cam.targetPivotZ += sinY * dx * sp;
-        st.cam.targetPivotY -= dy * sp;
+        const cosP = Math.cos(st.cam.targetPitch);
+        const sinP = Math.sin(st.cam.targetPitch);
+        const sp = Math.max(0.0018, st.cam.targetDist * 0.00145);
+        // True 1:1 screen-plane panning along camera orthonormal right & down vectors
+        const rightX = cosY, rightZ = -sinY;
+        const downX = -sinY * sinP, downY = cosP, downZ = -cosY * sinP;
+        st.cam.targetPivotX = Math.max(-4.5, Math.min(4.5, st.cam.targetPivotX - (rightX * dx + downX * dy) * sp));
+        st.cam.targetPivotY = Math.max(-3.0, Math.min(3.0, st.cam.targetPivotY - (downY * dy) * sp));
+        st.cam.targetPivotZ = Math.max(-4.5, Math.min(4.5, st.cam.targetPivotZ - (rightZ * dx + downZ * dy) * sp));
       } else {
         st.cam.targetYaw += dx * 0.0058;
         st.cam.targetPitch = Math.max(-1.15, Math.min(1.28, st.cam.targetPitch + dy * 0.0052));
@@ -930,9 +983,89 @@ function _bindBrainGalaxyInteractions() {
   cvs.addEventListener('wheel', ev => {
     ev.preventDefault();
     st.cam.autoOrbit = false;
-    if (typeof lastUserActivityMs !== 'undefined') lastUserActivityMs = performance.now();
-    const factor = ev.deltaY > 0 ? 1.11 : 0.90;
-    st.cam.targetDist = Math.max(0.55, Math.min(8.5, st.cam.targetDist * factor));
+    const now = performance.now();
+    if (typeof lastUserActivityMs !== 'undefined') lastUserActivityMs = now;
+
+    const rect = cvs.getBoundingClientRect();
+    const w = Math.max(1, rect.width);
+    const h = Math.max(1, rect.height);
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    st.mousePos.x = mx;
+    st.mousePos.y = my;
+
+    const c = st.cam;
+    const oldDist = c.targetDist;
+    const zoomIn = ev.deltaY < 0;
+    const stepRatio = Math.min(0.24, Math.max(0.07, Math.abs(ev.deltaY) * 0.0012));
+    const factor = zoomIn ? (1 - stepRatio) : (1 + stepRatio * 1.08);
+    const newDist = Math.max(0.45, Math.min(8.5, oldDist * factor));
+    if (Math.abs(newDist - oldDist) < 1e-4) return;
+
+    // Exact 3D Zoom-to-Cursor: keep the 3D star, galaxy island, or galactic-plane point under cursor locked under the pointer!
+    const cx = w * 0.50;
+    const cy = h * 0.50;
+    const focal = Math.min(w * 0.56, h * 1.18);
+    const ndx = (mx - cx) / Math.max(1, focal);
+    const ndy = (my - cy) / Math.max(1, focal);
+
+    const cosY = Math.cos(c.targetYaw), sinY = Math.sin(c.targetYaw);
+    const cosP = Math.cos(c.targetPitch), sinP = Math.sin(c.targetPitch);
+    const rightX = cosY, rightY = 0, rightZ = -sinY;
+    const downX = -sinY * sinP, downY = cosP, downZ = -cosY * sinP;
+    const fwdX = sinY * cosP, fwdY = sinP, fwdZ = cosY * cosP;
+
+    // Default anchor: exact 3D point on the pivot focal plane directly under cursor
+    let anchorX = c.targetPivotX + (rightX * ndx + downX * ndy) * oldDist;
+    let anchorY = c.targetPivotY + (rightY * ndx + downY * ndy) * oldDist;
+    let anchorZ = c.targetPivotZ + (rightZ * ndx + downZ * ndy) * oldDist;
+
+    if (zoomIn && st.hoveredIdx >= 0 && st.hoveredIdx < st.count) {
+      // Laser-lock onto the exact 3D memory star under the mouse pointer!
+      anchorX = st.posX[st.hoveredIdx];
+      anchorY = st.posY[st.hoveredIdx];
+      anchorZ = st.posZ[st.hoveredIdx];
+    } else {
+      // Ray-intersect galactic plane (or hovered island's plane) when camera isn't edge-on
+      const camX = c.targetPivotX - fwdX * oldDist;
+      const camY = c.targetPivotY - fwdY * oldDist;
+      const camZ = c.targetPivotZ - fwdZ * oldDist;
+      const rdx = fwdX + rightX * ndx + downX * ndy;
+      const rdy = fwdY + rightY * ndx + downY * ndy;
+      const rdz = fwdZ + rightZ * ndx + downZ * ndy;
+      const planeY = (st.hoveredIslandKey && st.islandByKey.has(st.hoveredIslandKey))
+        ? st.islandByKey.get(st.hoveredIslandKey).y
+        : c.targetPivotY;
+      if (Math.abs(rdy) > 0.16) {
+        const tHit = (planeY - camY) / rdy;
+        if (tHit > 0.35 && tHit < 9.5) {
+          const hx = camX + rdx * tHit;
+          const hz = camZ + rdz * tHit;
+          if (Math.hypot(hx, hz) < 5.5) {
+            anchorX = hx;
+            anchorY = planeY;
+            anchorZ = hz;
+          }
+        }
+      }
+    }
+
+    const alpha = 1 - (newDist / oldDist); // >0 zooming in toward anchor, <0 zooming out
+    c.targetPivotX = Math.max(-4.5, Math.min(4.5, c.targetPivotX + (anchorX - c.targetPivotX) * alpha));
+    c.targetPivotY = Math.max(-3.0, Math.min(3.0, c.targetPivotY + (anchorY - c.targetPivotY) * alpha));
+    c.targetPivotZ = Math.max(-4.5, Math.min(4.5, c.targetPivotZ + (anchorZ - c.targetPivotZ) * alpha));
+
+    // When zooming far out past overview distance, gently re-center toward galactic core so you never get lost
+    if (!zoomIn && newDist > 4.2) {
+      const pull = Math.min(0.24, (newDist - 4.2) * 0.08);
+      c.targetPivotX *= (1 - pull);
+      c.targetPivotY *= (1 - pull);
+      c.targetPivotZ *= (1 - pull);
+    }
+
+    c.targetDist = newDist;
+    st.zoomReticle = { x: mx, y: my, untilMs: now + 380, zoomIn };
+    startBrainGalaxy3DLoop();
   }, { passive: false });
 
   window.addEventListener('keydown', ev => {
@@ -942,6 +1075,23 @@ function _bindBrainGalaxyInteractions() {
     const k = ev.key.toLowerCase();
     if (k === 'r') {
       resetBrainGalaxyCamera(true);
+      return;
+    }
+    if (k === ' ') {
+      ev.preventDefault();
+      if (typeof window.toggleTacticalAutoOrbit === 'function') window.toggleTacticalAutoOrbit();
+      return;
+    }
+    if (k === '+' || k === '=') {
+      st.cam.autoOrbit = false;
+      st.cam.targetDist = Math.max(0.45, st.cam.targetDist * 0.86);
+      startBrainGalaxy3DLoop();
+      return;
+    }
+    if (k === '-' || k === '_') {
+      st.cam.autoOrbit = false;
+      st.cam.targetDist = Math.min(8.5, st.cam.targetDist * 1.15);
+      startBrainGalaxy3DLoop();
       return;
     }
     if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
@@ -1029,7 +1179,9 @@ function renderBrainGalaxy3D() {
   const nowMs = performance.now();
   const idleMs = nowMs - (typeof lastUserActivityMs !== 'undefined' ? lastUserActivityMs : 0);
   const ecoIdle = typeof isEcoGpuIdle === 'function' && isEcoGpuIdle();
-  const activeInteraction = st.dragging || st.keysDown.size > 0 || idleMs < 2500 || st.answerBeams.length > 0 || st.physicsStepsRemaining > 0;
+  const hasFreshPulses = st.freshPulses && st.freshPulses.size > 0;
+  const hasReticle = st.zoomReticle && nowMs < st.zoomReticle.untilMs;
+  const activeInteraction = st.dragging || st.keysDown.size > 0 || idleMs < 2500 || st.answerBeams.length > 0 || st.physicsStepsRemaining > 0 || hasFreshPulses || hasReticle;
 
   // Step 3D SoA Physics (automatically sleeps at 0% CPU once particles settle!)
   _stepBrainGalaxyPhysics();
@@ -1407,6 +1559,76 @@ function renderBrainGalaxy3D() {
         ctx.fill();
       }
     }
+  }
+
+  // 9B. Live Star-Birth Expanding Shockwave Rings for newly arrived memories!
+  if (st.freshPulses && st.freshPulses.size > 0) {
+    const PULSE_TTL = 6500;
+    st.freshPulses.forEach((bornMs, dbId) => {
+      const age = nowMs - bornMs;
+      if (age > PULSE_TTL) {
+        st.freshPulses.delete(dbId);
+        return;
+      }
+      const nIdx = st._dbIdToIdx ? st._dbIdToIdx.get(dbId) : -1;
+      if (nIdx === undefined || nIdx < 0 || !sv[nIdx]) return;
+      const nd = st.nodes[nIdx];
+      const life = 1 - (age / PULSE_TTL);
+      const wave = (age % 1300) / 1300;
+      const rad = 5 + wave * 34;
+
+      ctx.save();
+      // Expanding shockwave ring
+      ctx.strokeStyle = `rgba(52, 211, 153, ${(life * (1 - wave) * 0.92).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(sx[nIdx], sy[nIdx], rad, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Radiant birth core flare
+      const flareR = 11 * life + 3;
+      const fg = ctx.createRadialGradient(sx[nIdx], sy[nIdx], 0.5, sx[nIdx], sy[nIdx], flareR);
+      fg.addColorStop(0, `rgba(255, 255, 255, ${(life * 0.98).toFixed(3)})`);
+      fg.addColorStop(0.4, `rgba(52, 211, 153, ${(life * 0.65).toFixed(3)})`);
+      fg.addColorStop(1, 'rgba(52, 211, 153, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(sx[nIdx], sy[nIdx], flareR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp floating "+ NEW" pill above newly materialized star
+      if (nd && age < 4800) {
+        const lbl = `✦ ${nd.label.slice(0, 28)}`;
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(lbl).width + 14;
+        const bx = Math.max(12, Math.min(w - tw - 12, sx[nIdx] - tw * 0.5));
+        const by = Math.max(66, sy[nIdx] - 26);
+        ctx.globalAlpha = Math.min(1, life * 1.4);
+        ctx.fillStyle = 'rgba(6, 15, 24, 0.88)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(bx, by, tw, 18, 9) : ctx.rect(bx, by, tw, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillText(lbl, bx + 7, by + 12.5);
+      }
+      ctx.restore();
+    });
+  }
+
+  // 9C. Crisp Subtle Zoom-to-Cursor Reticle feedback (380ms)
+  if (st.zoomReticle && nowMs < st.zoomReticle.untilMs) {
+    const rem = (st.zoomReticle.untilMs - nowMs) / 380;
+    const rad = st.zoomReticle.zoomIn ? (6 + rem * 12) : (18 - rem * 10);
+    ctx.save();
+    ctx.strokeStyle = `rgba(125, 211, 252, ${(rem * 0.55).toFixed(3)})`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(st.zoomReticle.x, st.zoomReticle.y, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // 10. Clean Floating Workspace Island Labels (minimalist, zero boxy clutter — exact GK OS look!)

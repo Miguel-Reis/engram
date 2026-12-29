@@ -365,3 +365,39 @@ def test_dynamic_plan_model_routing_blocks_argon_and_builds_native_swarm_bridge(
     assert by_name["scout"]["workspace"] == "inherit"
     assert by_name["verifier"]["workspace"] == "inherit"
 
+
+def test_live_memory_snapshot_detects_new_insertions(isolated_db) -> None:
+    from web_dashboard import _read_live_memory_snapshot
+
+    snap0 = _read_live_memory_snapshot(isolated_db)
+    assert snap0["total_memories"] == 0
+    assert snap0["latest_memory_id"] == 0
+
+    mid, created = isolated_db.store_fact(
+        topic="SSE Live Star Birth",
+        fact="Novas memórias aparecem ao vivo no Brain 3D sem refresh.",
+        workspace="brain_mcp",
+        category="architecture",
+        importance=8,
+    )
+    assert created is True and mid > 0
+
+    snap1 = _read_live_memory_snapshot(isolated_db, since_id=0)
+    assert snap1["total_memories"] == 1
+    assert snap1["latest_memory_id"] == mid
+    assert snap1["memory_sig"] != snap0["memory_sig"]
+    assert snap1["latest_memory"]["topic"] == "SSE Live Star Birth"
+
+    mid2, _ = isolated_db.store_fact(
+        topic="Cursor Zoom 3D",
+        fact="Scroll do rato aproxima exatamente para onde o ponteiro aponta.",
+        workspace="brain_mcp",
+        category="ui",
+        importance=7,
+    )
+    snap2 = _read_live_memory_snapshot(isolated_db, since_id=mid)
+    assert snap2["total_memories"] == 2
+    assert snap2["latest_memory_id"] == mid2
+    assert any(m["id"] == mid2 for m in snap2["added_memories"])
+
+

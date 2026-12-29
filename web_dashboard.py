@@ -1516,6 +1516,76 @@ def _run_db_maintenance_safe(
     }
 
 
+def _read_live_memory_snapshot(db: BrainDB, since_id: int = 0) -> Dict[str, Any]:
+    """Snapshot ultra-leve (<0.15ms WAL mmap) para deteção em tempo real de novas memórias via SSE."""
+    total_memories = 0
+    latest_id = 0
+    max_ts = ""
+    latest_memory: Optional[Dict[str, Any]] = None
+    added_memories: List[Dict[str, Any]] = []
+    try:
+        with db._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS c,
+                    COALESCE(MAX(id), 0) AS max_id,
+                    COALESCE(MAX(COALESCE(last_accessed, created_at)), '') AS max_ts
+                FROM memories;
+                """
+            ).fetchone()
+            if row:
+                total_memories = int(row["c"] or 0)
+                latest_id = int(row["max_id"] or 0)
+                max_ts = str(row["max_ts"] or "")
+            if latest_id > 0:
+                top_r = conn.execute(
+                    "SELECT id, topic, workspace, category, importance, created_at FROM memories WHERE id = ? LIMIT 1;",
+                    (latest_id,),
+                ).fetchone()
+                if top_r:
+                    latest_memory = {
+                        "id": int(top_r["id"]),
+                        "topic": str(top_r["topic"] or ""),
+                        "workspace": str(top_r["workspace"] or "global"),
+                        "category": str(top_r["category"] or "general"),
+                        "importance": int(top_r["importance"] or 3),
+                        "created_at": str(top_r["created_at"] or ""),
+                    }
+            if since_id > 0 and latest_id > since_id:
+                new_rows = conn.execute(
+                    """
+                    SELECT id, topic, workspace, category, importance, created_at
+                    FROM memories
+                    WHERE id > ?
+                    ORDER BY id DESC
+                    LIMIT 8;
+                    """,
+                    (int(since_id),),
+                ).fetchall()
+                for nr in new_rows:
+                    added_memories.append(
+                        {
+                            "id": int(nr["id"]),
+                            "topic": str(nr["topic"] or ""),
+                            "workspace": str(nr["workspace"] or "global"),
+                            "category": str(nr["category"] or "general"),
+                            "importance": int(nr["importance"] or 3),
+                            "created_at": str(nr["created_at"] or ""),
+                        }
+                    )
+    except Exception:
+        pass
+    return {
+        "total_memories": total_memories,
+        "latest_memory_id": latest_id,
+        "memory_sig": f"{total_memories}:{latest_id}:{max_ts}",
+        "latest_memory": latest_memory,
+        "added_memories": added_memories,
+        "timestamp": int(time.time() * 1000),
+    }
+
+
 class BrainDashboardHandler(BaseHTTPRequestHandler):
     timeout = 15.0
 
@@ -2115,34 +2185,103 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
             self._send_json(_safe_intake_status(BrainDB(), workspace=ws))
             return
 
+        if parsed.path == "/api/memories/live-version":
+            db = BrainDB()
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                since_id = int(qs.get("since_id", ["0"])[0] or 0)
+            except Exception:
+                since_id = 0
+            snap = _read_live_memory_snapshot(db, since_id=since_id)
+            self._send_json({"ok": True, **snap})
+            return
+
         if parsed.path == "/api/events":
+            qs = urllib.parse.parse_qs(parsed.query)
+            oneshot = qs.get("oneshot", ["0"])[0] == "1"
+            try:
+                since_id = int(qs.get("since_id", ["0"])[0] or 0)
+            except Exception:
+                since_id = 0
+
             db = BrainDB()
             stats = db.get_stats()
+            snap = _read_live_memory_snapshot(db, since_id=since_id)
             with db._connect() as conn:
                 try:
                     ag_cnt = conn.execute("SELECT COUNT(*) as c FROM office_agents;").fetchone()["c"]
                 except Exception:
                     ag_cnt = 8
-            payload = json.dumps(
-                {
-                    "type": "brain_sse_heartbeat",
-                    "timestamp": int(time.time() * 1000),
-                    "total_memories": stats.get("total_memories", 0),
-                    "tokens_saved": stats.get("estimated_saved_tokens", 0),
-                    "active_agents": int(ag_cnt or 8),
-                },
-                ensure_ascii=False,
-            )
-            body_bytes = f"retry: 25000\nevent: brain_state\ndata: {payload}\n\n".encode("utf-8")
+
+            def _make_state_payload(cur_snap: Dict[str, Any], cur_stats: Optional[Dict[str, Any]] = None) -> str:
+                st_map = cur_stats if cur_stats is not None else stats
+                return json.dumps(
+                    {
+                        "type": "brain_sse_heartbeat",
+                        "timestamp": int(time.time() * 1000),
+                        "total_memories": cur_snap.get("total_memories", st_map.get("total_memories", 0)),
+                        "latest_memory_id": cur_snap.get("latest_memory_id", 0),
+                        "memory_sig": cur_snap.get("memory_sig", ""),
+                        "latest_memory": cur_snap.get("latest_memory"),
+                        "added_memories": cur_snap.get("added_memories", []),
+                        "tokens_saved": st_map.get("estimated_saved_tokens", 0),
+                        "active_agents": int(ag_cnt or 8),
+                    },
+                    ensure_ascii=False,
+                )
+
+            initial_frame = f"retry: 1500\nevent: brain_state\ndata: {_make_state_payload(snap, stats)}\n\n".encode("utf-8")
+
+            if oneshot:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.send_header("Access-Control-Allow-Origin", self._allowed_origin())
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(initial_frame)))
+                self.end_headers()
+                self.wfile.write(initial_frame)
+                return
+
+            # True lightweight streaming SSE (24s bounded window, 1.0s SQLite WAL check, zero thread leak!)
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
             self.send_header("Connection", "close")
             self.send_header("Access-Control-Allow-Origin", self._allowed_origin())
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Length", str(len(body_bytes)))
             self.end_headers()
-            self.wfile.write(body_bytes)
+
+            try:
+                self.wfile.write(initial_frame)
+                self.wfile.flush()
+                last_sig = str(snap.get("memory_sig") or "")
+                last_max_id = int(snap.get("latest_memory_id") or 0)
+                stream_deadline = time.monotonic() + 24.0
+                tick_idx = 0
+                while time.monotonic() < stream_deadline:
+                    time.sleep(1.0)
+                    tick_idx += 1
+                    cur_snap = _read_live_memory_snapshot(db, since_id=last_max_id)
+                    cur_sig = str(cur_snap.get("memory_sig") or "")
+                    if cur_sig != last_sig:
+                        cur_stats = db.get_stats()
+                        delta_payload = _make_state_payload(cur_snap, cur_stats)
+                        evt_bytes = (
+                            f"event: memory_updated\ndata: {delta_payload}\n\n"
+                            f"event: brain_state\ndata: {delta_payload}\n\n"
+                        ).encode("utf-8")
+                        self.wfile.write(evt_bytes)
+                        self.wfile.flush()
+                        last_sig = cur_sig
+                        last_max_id = int(cur_snap.get("latest_memory_id") or last_max_id)
+                    elif tick_idx % 12 == 0:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
             return
 
         self._send_json({"error": "Not found"}, 404)

@@ -3718,11 +3718,21 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       searchTimer = setTimeout(fetchGraph, 160);
     }
 
-    async function fetchGraph() {
+    async function fetchGraph(opts = {}) {
+      const preserveCamera = Boolean(opts && opts.preserveCamera);
+      const isLiveUpdate = Boolean(opts && opts.liveUpdate);
       const q = document.getElementById('searchInput').value.trim();
       const ws = document.getElementById('wsFilter').value;
       const cat = document.getElementById('catFilter').value;
       const showTags = document.getElementById('chkShowTags').checked ? '1' : '0';
+
+      const prevMemDbIds = new Set();
+      for (const n of activeNodes) {
+        if (n && n.node_type === 'memory') {
+          const did = Number(n.db_id || (typeof n.id === 'string' && n.id.startsWith('mem_') ? n.id.slice(4) : n.id) || 0);
+          if (did > 0) prevMemDbIds.add(did);
+        }
+      }
 
       const res = await fetch(`/api/graph?q=${encodeURIComponent(q)}&workspace=${encodeURIComponent(ws)}&category=${encodeURIComponent(cat)}&tags=${showTags}`);
       const data = await res.json();
@@ -3735,7 +3745,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       const isInitial = Object.keys(oldPos).length === 0;
       graphData = data;
       rebuildSimulationGraph(oldPos);
-      if (isInitial) {
+      if (isInitial && !preserveCamera) {
         resetCamera();
       }
       updateTopbarStats();
@@ -3750,9 +3760,29 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         selectNode(firstMem, false, false);
       }
 
+      const addedDbIds = [];
+      if (!isInitial) {
+        for (const n of activeNodes) {
+          if (n && n.node_type === 'memory') {
+            const did = Number(n.db_id || (typeof n.id === 'string' && n.id.startsWith('mem_') ? n.id.slice(4) : n.id) || 0);
+            if (did > 0 && !prevMemDbIds.has(did)) addedDbIds.push(did);
+          }
+        }
+      }
+
       if (brainViewStyle === 'tactical') {
-        if (typeof buildTactical3DScene === 'function') buildTactical3DScene();
+        if (typeof buildTactical3DScene === 'function') {
+          buildTactical3DScene({ preserveExistingPos: !isInitial || preserveCamera });
+        }
         if (typeof fetchTacticalOverview === 'function') fetchTacticalOverview();
+        if (addedDbIds.length > 0 && typeof window.onBrainGalaxyLiveMemoriesAdded === 'function') {
+          window.onBrainGalaxyLiveMemoriesAdded(addedDbIds, (opts && opts.addedMemories) || []);
+        }
+      }
+
+      if (isLiveUpdate && addedDbIds.length > 0 && typeof renderGraph === 'function') {
+        graphDirty = true;
+        renderGraph();
       }
     }
 
@@ -11373,6 +11403,75 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
     }
 
     let brainEventSource = null;
+    let _liveBrainMemSig = '';
+    let _liveBrainMaxId = 0;
+    let _liveBrainSyncTimer = null;
+    let _liveBrainSyncInFlight = false;
+
+    function _pulseSseLiveBadge(isNewMem = false) {
+      const badge = document.getElementById('sseStatusBadge');
+      if (!badge) return;
+      badge.style.borderColor = isNewMem ? '#34d399' : '#00ff9d';
+      if (isNewMem) {
+        badge.style.boxShadow = '0 0 12px rgba(52, 211, 153, 0.55)';
+        setTimeout(() => { badge.style.boxShadow = ''; }, 1400);
+      }
+    }
+
+    function scheduleLiveBrainSync(payload) {
+      if (!payload || !payload.memory_sig) return;
+      const sig = String(payload.memory_sig);
+      if (!_liveBrainMemSig) {
+        // First baseline heartbeat after initial page load
+        _liveBrainMemSig = sig;
+        _liveBrainMaxId = Number(payload.latest_memory_id || 0);
+        return;
+      }
+      if (sig === _liveBrainMemSig) return;
+
+      const prevSig = _liveBrainMemSig;
+      const prevMaxId = _liveBrainMaxId;
+      const nextMaxId = Number(payload.latest_memory_id || 0);
+      const addedList = Array.isArray(payload.added_memories) ? payload.added_memories : [];
+      const latestMem = payload.latest_memory || (addedList.length ? addedList[0] : null);
+      _liveBrainMemSig = sig;
+      if (nextMaxId > _liveBrainMaxId) _liveBrainMaxId = nextMaxId;
+
+      if (_liveBrainSyncTimer) clearTimeout(_liveBrainSyncTimer);
+      _liveBrainSyncTimer = setTimeout(async () => {
+        _liveBrainSyncTimer = null;
+        if (_liveBrainSyncInFlight) return;
+        // Never interrupt active mouse dragging on the 3D canvas
+        if (typeof brainGalaxyState !== 'undefined' && brainGalaxyState.dragging) {
+          _liveBrainMemSig = prevSig;
+          _liveBrainMaxId = prevMaxId;
+          setTimeout(() => scheduleLiveBrainSync(payload), 380);
+          return;
+        }
+        _liveBrainSyncInFlight = true;
+        try {
+          await fetchGraph({ preserveCamera: true, liveUpdate: true, addedMemories: addedList });
+          _pulseSseLiveBadge(true);
+          if (nextMaxId > prevMaxId && latestMem && latestMem.topic && typeof showToast === 'function') {
+            const extra = addedList.length > 1 ? ` (+${addedList.length - 1})` : '';
+            showToast(`✨ Nova memória live [${latestMem.workspace || 'global'}]: ${String(latestMem.topic).slice(0, 42)}${extra}`);
+          }
+        } catch (_e) {
+        } finally {
+          _liveBrainSyncInFlight = false;
+        }
+      }, 220);
+    }
+
+    async function checkLiveBrainMemoryVersionNow() {
+      try {
+        const res = await fetch(`/api/memories/live-version?since_id=${_liveBrainMaxId}`);
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (payload && payload.ok) scheduleLiveBrainSync(payload);
+      } catch (_e) {}
+    }
+
     function initBrainSseStream() {
       if (typeof EventSource === 'undefined' || brainEventSource) return;
       try {
@@ -11381,11 +11480,21 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
           try {
             const payload = JSON.parse(ev.data || '{}');
             window.__lastSseHeartbeat = payload;
-            const badge = document.getElementById('sseStatusBadge');
-            if (badge) {
-              badge.style.borderColor = '#00ff9d';
-            }
+            _pulseSseLiveBadge(false);
+            scheduleLiveBrainSync(payload);
           } catch (_) {}
+        });
+        brainEventSource.addEventListener('memory_updated', (ev) => {
+          try {
+            const payload = JSON.parse(ev.data || '{}');
+            window.__lastSseHeartbeat = payload;
+            _pulseSseLiveBadge(true);
+            scheduleLiveBrainSync(payload);
+          } catch (_) {}
+        });
+        // Instant catch-up whenever the user returns to the Engram browser tab
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) checkLiveBrainMemoryVersionNow();
         });
       } catch (_) {}
     }
