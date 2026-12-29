@@ -2470,30 +2470,51 @@ class SwarmEngine:
         new_spawns = 0
         live_tasks: List[Dict[str, Any]] = []
 
+        # Compute real per-department completion fitness from actual swarm_tasks (zero hardcoded 99% fakes)
+        dept_fitness: Dict[str, int] = {}
+        try:
+            with self.db._connect() as conn:
+                fit_rows = conn.execute(
+                    """
+                    SELECT UPPER(COALESCE(lane, 'SWARM')) AS ln,
+                           COUNT(*) AS tot,
+                           SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS done_c
+                    FROM swarm_tasks
+                    GROUP BY UPPER(COALESCE(lane, 'SWARM'));
+                    """
+                ).fetchall()
+                for fr in fit_rows:
+                    tot = int(fr["tot"] or 0)
+                    done_c = int(fr["done_c"] or 0)
+                    if tot > 0:
+                        dept_fitness[str(fr["ln"])] = int(round((done_c / tot) * 100.0))
+        except Exception:
+            dept_fitness = {}
+
         for r in rows:
             d = dict(r)
             spawn_age = max(0.0, now - float(d.get("spawned_at") or 0.0))
+            upd_age = max(0.0, now - float(d.get("updated_at") or now))
             d["is_new"] = spawn_age < 25.0
             d["spawn_age_sec"] = round(spawn_age, 0) if d["is_new"] else 30.0
-            # Ruflo EMA Pheromone Fitness + Jev-Mem Tier per Agent
+            d["last_active_sec"] = int(upd_age)
+            d["is_real_session"] = d.get("kind") in ("conversation", "subagent")
             dept = str(d.get("department") or "SWARM").upper()
-            dept_ph = {"COMMAND": 99, "SCOUT": 98, "UI": 97, "API": 98, "TESTS": 96, "DOCS": 95}.get(dept, 94)
-            d["pheromone_pct"] = dept_ph + (1 if d.get("status") == "working" else 0)
+            # Honest completion/activity score from real swarm_tasks (0% if no tasks recorded yet)
+            d["pheromone_pct"] = dept_fitness.get(dept, 100 if d.get("status") == "working" else 0)
             d["memory_tier"] = "semantic" if dept in ("COMMAND", "SCOUT") else ("working" if d.get("status") == "working" else "episodic")
             if d["is_new"]:
                 new_spawns += 1
             if d.get("status") == "working":
                 working_count += 1
-                # Criar entrada na lista de Tasks em Curso para cada agente ativo
-                upd_age = max(1, int(now - float(d.get("updated_at") or now)))
-                elapsed_s = f"{upd_age}s" if upd_age < 120 else f"{upd_age // 60}m {upd_age % 60}s"
+                elapsed_i = max(1, int(upd_age))
+                elapsed_s = f"{elapsed_i}s" if elapsed_i < 120 else f"{elapsed_i // 60}m {elapsed_i % 60}s"
                 is_direct = bool(d.get("manual_override"))
                 t_badge = (
                     "🎯 ORDEM DIRETA"
                     if is_direct
-                    else ("💬 APP ANTIGRAVITY" if d.get("kind") in ("conversation", "subagent") else f"⚡ LANE {d.get('department', 'SWARM')}")
+                    else ("💬 SESSÃO LIVE" if d.get("kind") in ("conversation", "subagent") else f"⚡ LANE {d.get('department', 'SWARM')}")
                 )
-                prog_est = 75 if is_direct else (65 if d.get("kind") in ("conversation", "subagent") else 80)
                 live_tasks.append(
                     {
                         "task_id": f"live-{d['agent_id']}",
@@ -2503,9 +2524,9 @@ class SwarmEngine:
                         "agent_name": d["name"],
                         "avatar_color": d.get("avatar_color") or "#ec4899",
                         "workspace": d.get("workspace") or "brain_mcp",
-                        "model": d.get("model") or "Gemini 4 Argon",
+                        "model": d.get("model") or "Auto",
                         "status": "running",
-                        "progress": prog_est,
+                        "progress": None,
                         "elapsed": elapsed_s,
                         "is_active": True,
                     }
@@ -2575,15 +2596,15 @@ class SwarmEngine:
             pass
 
         board_info = dict(run_row) if run_row else {
-            "goal": "Engram v9.0",
-            "status": "done",
-            "completed_tasks": 48,
-            "total_tasks": 48,
-            "verify_passed": 96,
-            "verify_total": 96,
-            "scout_files_count": 12,
-            "scout_symbols_count": 46,
-            "tokens_saved_est": 148500,
+            "goal": "Sem Swarm Run ativo",
+            "status": "idle",
+            "completed_tasks": 0,
+            "total_tasks": 0,
+            "verify_passed": 0,
+            "verify_total": 0,
+            "scout_files_count": 0,
+            "scout_symbols_count": 0,
+            "tokens_saved_est": 0,
         }
 
         lane_colors = {
@@ -2599,8 +2620,9 @@ class SwarmEngine:
             t_code = str(st48_d.get("task_code") or f"w-{idx_48 + 1:02d}")
             wing48 = "wing_a" if idx_48 < 24 else "wing_b"
             local_desk = idx_48 % 24
-            raw_st = str(st48_d.get("status") or "done").lower()
-            ag_status = "working" if (raw_st in ("running", "verifying") or (idx_48 % 4 != 3)) else "idle"
+            raw_st = str(st48_d.get("status") or "idle").lower()
+            # Honest status: ONLY 'running'/'verifying' tasks show as working (never fake 75% busy!)
+            ag_status = "working" if raw_st in ("running", "verifying") else "idle"
             swarm_fleet_48.append(
                 {
                     "agent_id": f"sw48-{t_code}",
@@ -2610,14 +2632,14 @@ class SwarmEngine:
                     "kind": "swarm_worker_48",
                     "wing": wing48,
                     "worker_number": idx_48 + 1,
-                    "model": st48_d.get("worker_model") or "Gemini 3 Flash",
+                    "model": st48_d.get("worker_model") or "flash",
                     "workspace": "brain_mcp",
                     "status": ag_status,
-                    "current_task": f"⚡ [{t_code.upper()}] {st48_d.get('title') or ''} ({st48_d.get('target_file') or ''})",
+                    "current_task": f"[{t_code.upper()}] {st48_d.get('title') or ''} ({st48_d.get('target_file') or ''})",
                     "target_file": st48_d.get("target_file") or "swarm_engine.py",
                     "desk_index": local_desk,
                     "avatar_color": lane_colors.get(lane48, "#38bdf8"),
-                    "pheromone_pct": 96 + (idx_48 % 4),
+                    "pheromone_pct": dept_fitness.get(lane48, 100 if raw_st == "done" else 0),
                     "memory_tier": "working" if ag_status == "working" else "semantic",
                     "is_new": False,
                 }
@@ -2652,13 +2674,12 @@ class SwarmEngine:
             is_working = ag.get("status") == "working"
             f_name = str((matched_hm or {}).get("name") or "swarm_engine.py")
             f_path = str((matched_hm or {}).get("path") or f_name)
-            base_heat = float((matched_hm or {}).get("heat_score") or 0.52)
-            active_boost = 0.14 if is_working else 0.0
-            eff_heat = min(1.0, round(base_heat + active_boost, 2))
+            # Honest real heatmap metrics (no artificial +0.14 boost, 0.52 floor, or +2 fake edits)
+            eff_heat = min(1.0, max(0.0, round(float((matched_hm or {}).get("heat_score") or 0.0), 2)))
             eff_pct = int(round(eff_heat * 100))
             eff_level = "hot" if eff_heat >= 0.72 else ("warm" if eff_heat >= 0.42 else "cool")
-            f_edits = int((matched_hm or {}).get("edits") or 3) + (2 if is_working else 0)
-            f_lines = int((matched_hm or {}).get("lines") or 320)
+            f_edits = int((matched_hm or {}).get("edits") or 0)
+            f_lines = int((matched_hm or {}).get("lines") or 0)
             f_syms = list((matched_hm or {}).get("symbols") or [])[:4]
 
             ag["target_file"] = f_name

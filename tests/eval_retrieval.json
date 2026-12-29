@@ -1,0 +1,201 @@
+{
+  "version": "1.0",
+  "description": "Engram v11.4 Hermetic Golden Retrieval Evaluation Corpus (Bilingual PT-PT / EN)",
+  "workspace": "_eval_golden_ws",
+  "memories": [
+    {
+      "id": "m_auth_jwt",
+      "topic": "JWT Refresh Token Rotation",
+      "fact": "Refresh tokens rotate on every /api/auth/refresh call using HttpOnly SameSite=Strict cookies with reuse detection revoking the token family.",
+      "category": "security",
+      "tags": "auth jwt cookie refresh security",
+      "importance": 5
+    },
+    {
+      "id": "m_sqlite_wal",
+      "topic": "SQLite WAL Concurrency Tuning",
+      "fact": "Enable PRAGMA journal_mode=WAL, synchronous=NORMAL, and busy_timeout=5000 to eliminate database is locked errors under multi-thread writes.",
+      "category": "architecture",
+      "tags": "sqlite wal performance lock database",
+      "importance": 5
+    },
+    {
+      "id": "m_xss_escape",
+      "topic": "Rule: Always Escape Dashboard HTML",
+      "fact": "Nunca renderizar texto externo via innerHTML sem escapeHtml() ou textContent para impedir local XSS no dashboard localhost:8765.",
+      "category": "rule",
+      "tags": "xss security escapeHtml innerHTML dashboard",
+      "importance": 5
+    },
+    {
+      "id": "m_cpu_idle",
+      "topic": "Dashboard Idle CPU Boot Storm Fix",
+      "fact": "Incremental harvest_sync_manifest_v1 tracks transcript mtime/size and pauses canvas rAF on document.hidden so idle backend CPU stays at 0% and RAM under 70MB.",
+      "category": "optimization",
+      "tags": "cpu ram performance canvas harvest idle",
+      "importance": 5
+    },
+    {
+      "id": "m_mcp_core",
+      "topic": "MCP Progressive Disclosure Core Profile",
+      "fact": "Set ENGRAM_MCP_PROFILE=core to expose 8 core MCP tools (~1150 schema tokens, -80% context overhead) while preserving full tools/call dispatch.",
+      "category": "architecture",
+      "tags": "mcp tokens schema profile core progressive",
+      "importance": 5
+    },
+    {
+      "id": "m_dpapi_secret",
+      "topic": "Telegram Bot Token DPAPI Encryption",
+      "fact": "Telegram bot tokens in brain_meta are encrypted with Windows DPAPI (dpapi: prefix) and never stored in plaintext or returned unmasked via REST API.",
+      "category": "security",
+      "tags": "telegram dpapi encryption token secret",
+      "importance": 5
+    },
+    {
+      "id": "m_bitemporal",
+      "topic": "Bi-Temporal Supersede Versioning",
+      "fact": "Use store_temporal_fact with auto_supersede=True to close valid_to on outdated facts and create SUPERSEDES graph edges for point-in-time as_of queries.",
+      "category": "architecture",
+      "tags": "bitemporal valid_from valid_to supersedes history",
+      "importance": 4
+    },
+    {
+      "id": "m_git_branch",
+      "topic": "Git-Root and Branch Workspace Resolution",
+      "fact": "Resolve repository root by walking up to .git and reading .git/HEAD directly without subprocess overhead to isolate branches and prevent parent folder collapse.",
+      "category": "architecture",
+      "tags": "git branch workspace root head isolation",
+      "importance": 4
+    },
+    {
+      "id": "m_stripe_webhook",
+      "topic": "Stripe Webhook Signature Verification",
+      "fact": "Verify Stripe-Signature header against raw request bytes before JSON parsing and enforce idempotency keys on checkout.session.completed events.",
+      "category": "security",
+      "tags": "stripe webhook billing signature idempotency",
+      "importance": 4
+    },
+    {
+      "id": "m_prompt_cache",
+      "topic": "Prompt-Cache-Safe Static Prefix Split",
+      "fact": "Keep [BRAIN_STATIC] byte-identical across turns without volatile counters so Anthropic and Gemini KV prefix caching saves 75% to 90% on input tokens.",
+      "category": "optimization",
+      "tags": "prompt cache kv prefix static dynamic tokens",
+      "importance": 5
+    },
+    {
+      "id": "m_docker_build",
+      "topic": "Multi-Stage Docker Distroless Build",
+      "fact": "Use multi-stage Docker builds copying compiled wheels into python:3.12-slim non-root user UID 10001 to shrink container images below 120MB.",
+      "category": "infra",
+      "tags": "docker container distroless build image nonroot",
+      "importance": 4
+    },
+    {
+      "id": "m_redis_ratelimit",
+      "topic": "Redis Sliding Window Rate Limiter",
+      "fact": "Implement API rate limiting with a Redis Lua atomic sliding window counter returning HTTP 429 and Retry-After header when burst exceeds 120 req/min.",
+      "category": "architecture",
+      "tags": "redis ratelimit lua 429 throttling api",
+      "importance": 4
+    },
+    {
+      "id": "m_galaxy_3d",
+      "topic": "Spatial 3D Brain Galaxy Float32Array Physics",
+      "fact": "The 01 Córtex page renders per-workspace galaxy islands with Float32Array SoA physics, auto-sleep damping, parabolic synaptic arcs, and Ask Bar provenance beams.",
+      "category": "architecture",
+      "tags": "galaxy 3d canvas physics cortex provenance ui",
+      "importance": 4
+    },
+    {
+      "id": "m_pytest_isolation",
+      "topic": "Hermetic Test Isolation via ENGRAM_DB_PATH",
+      "fact": "Always point tests to a temporary SQLite path via ENGRAM_DB_PATH so pytest and test_brain.py never mutate the production brain.db file.",
+      "category": "rule",
+      "tags": "pytest test isolation ENGRAM_DB_PATH sqlite",
+      "importance": 5
+    },
+    {
+      "id": "m_secret_firewall",
+      "topic": "Pre-Store Secret Redaction Firewall",
+      "fact": "Scan all facts and checkpoints with secret_firewall.py before persistence to redact Google AIza, OpenAI sk-, GitHub ghp_, AWS AKIA, JWT, and PEM private keys.",
+      "category": "security",
+      "tags": "secret redaction firewall api key pii",
+      "importance": 5
+    },
+    {
+      "id": "m_pg_index",
+      "topic": "PostgreSQL Partial GIN Index Optimization",
+      "fact": "Add a partial B-tree index on orders(tenant_id, created_at DESC) WHERE status = 'pending' to eliminate sequential scans on the billing worker queue.",
+      "category": "optimization",
+      "tags": "postgres index query performance billing sql",
+      "importance": 4
+    }
+  ],
+  "queries": [
+    {
+      "query": "como evitar database is locked no SQLite com várias threads?",
+      "expected": ["m_sqlite_wal"]
+    },
+    {
+      "query": "how do we prevent local XSS vulnerabilities in dashboard innerHTML?",
+      "expected": ["m_xss_escape"]
+    },
+    {
+      "query": "reduzir consumo de tokens do schema MCP com perfil core",
+      "expected": ["m_mcp_core"]
+    },
+    {
+      "query": "como funciona a rotação de refresh tokens JWT e cookies HttpOnly?",
+      "expected": ["m_auth_jwt"]
+    },
+    {
+      "query": "why was the dashboard exhausting 100% of one CPU core at idle?",
+      "expected": ["m_cpu_idle"]
+    },
+    {
+      "query": "como encriptar o token do bot do Telegram em Windows?",
+      "expected": ["m_dpapi_secret"]
+    },
+    {
+      "query": "point in time historical query as_of and superseding outdated facts",
+      "expected": ["m_bitemporal"]
+    },
+    {
+      "query": "detetar raiz git e branch ativa sem lançar subprocessos",
+      "expected": ["m_git_branch"]
+    },
+    {
+      "query": "verify Stripe webhook signature and idempotency keys",
+      "expected": ["m_stripe_webhook"]
+    },
+    {
+      "query": "otimizar KV prefix caching para poupar tokens com bloco estático",
+      "expected": ["m_prompt_cache"]
+    },
+    {
+      "query": "shrink docker container image size with non-root multi-stage build",
+      "expected": ["m_docker_build"]
+    },
+    {
+      "query": "implementar rate limiting HTTP 429 com Redis Lua",
+      "expected": ["m_redis_ratelimit"]
+    },
+    {
+      "query": "física 3D Float32Array e feixes de proveniência na página Córtex",
+      "expected": ["m_galaxy_3d"]
+    },
+    {
+      "query": "how to isolate pytest from touching production brain.db?",
+      "expected": ["m_pytest_isolation"]
+    },
+    {
+      "query": "redigir chaves API Google AIza e tokens GitHub antes de guardar na BD",
+      "expected": ["m_secret_firewall"]
+    },
+    {
+      "query": "eliminate PostgreSQL sequential scan on pending orders queue",
+      "expected": ["m_pg_index"]
+    }
+  ]
+}

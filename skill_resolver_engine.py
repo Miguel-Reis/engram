@@ -204,6 +204,14 @@ def parse_skill_file(file_path: str) -> Optional[Dict[str, Any]]:
     }
 
 
+_GENERIC_SKILL_NOISE_TOKENS: Set[str] = {
+    "file", "files", "code", "data", "json", "text", "system", "test", "app",
+    "run", "build", "project", "projeto", "ficheiro", "dados", "codigo", "sistema",
+    "create", "update", "check", "use", "using", "make", "work", "page", "pagina",
+    "with", "from", "that", "this", "para", "como", "mais", "tudo", "esta", "este",
+}
+
+
 class SkillResolverEngine:
     """
     Motor local de resolução de competências (SKILL.md) com latência <1.5ms,
@@ -332,12 +340,9 @@ class SkillResolverEngine:
             s_copy["desc_toks"] = desc_toks
             s_copy["kw_toks"] = kw_toks
             s_copy["all_toks"] = all_toks
+            # Lazy 128-D vector computation (only for top-12 lexical candidates in resolve_skills_for_query)
+            # avoids ~800ms cold-start overhead on 365+ installed SKILL.md files.
             s_copy["s_vec"] = None
-            if self.db and hasattr(self.db, "compute_semantic_vector"):
-                try:
-                    s_copy["s_vec"] = self.db.compute_semantic_vector(f"{s_copy['name']} {s_copy['description']}")
-                except Exception:
-                    s_copy["s_vec"] = None
             processed_skills.append(s_copy)
 
         n_docs = max(1, len(processed_skills))
@@ -379,7 +384,7 @@ class SkillResolverEngine:
         return expanded, base_tokens
 
     def resolve_skills_for_query(
-        self, query: str, top_k: int = 2, min_score: float = 0.45
+        self, query: str, top_k: int = 2, min_score: float = 0.62
     ) -> Dict[str, Any]:
         """
         Resolve com confiança as 1 a 3 competências mais relevantes para a query dada.
@@ -427,17 +432,25 @@ class SkillResolverEngine:
             slug = s["slug"].lower()
             name = s["name"].lower()
             score = 0.0
+            exact_name_hit = False
 
             # 1. Menção exata ao nome ou slug da skill (+1.5)
-            if slug in q_norm or name in q_norm:
+            if (len(slug) >= 4 and slug in q_norm) or (len(name) >= 4 and name in q_norm):
                 score += 1.5
+                exact_name_hit = True
             elif any(tok == slug or tok == name for tok in raw_tokens):
                 score += 1.5
+                exact_name_hit = True
 
-            # 2. BM25-style IDF token overlap
-            name_hits = expanded_tokens & s["name_toks"]
-            desc_hits = expanded_tokens & s["desc_toks"]
-            kw_hits = expanded_tokens & s["kw_toks"]
+            # 2. BM25-style IDF token overlap (filtering generic single-word collisions)
+            name_hits = (expanded_tokens & s["name_toks"]) - _GENERIC_SKILL_NOISE_TOKENS
+            desc_hits = (expanded_tokens & s["desc_toks"]) - _GENERIC_SKILL_NOISE_TOKENS
+            kw_hits = (expanded_tokens & s["kw_toks"]) - _GENERIC_SKILL_NOISE_TOKENS
+            specific_distinct = name_hits | desc_hits | kw_hits
+
+            # Specificity gate (v11.4): require exact name/slug match OR >= 2 specific tokens
+            if not exact_name_hit and len(specific_distinct) < 2 and len(name_hits) == 0:
+                continue
 
             for t in name_hits:
                 score += idf_map.get(t, 1.2) * 3.0

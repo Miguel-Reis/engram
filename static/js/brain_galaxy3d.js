@@ -481,15 +481,20 @@ function _stepBrainGalaxyPhysics() {
 
 function _renderSpatialWorkspaceLegendAndControls() {
   const st = brainGalaxyState;
-  const totalMemories = (typeof graphData !== 'undefined' && graphData && graphData.nodes)
+  const renderedMemories = (typeof graphData !== 'undefined' && graphData && graphData.nodes)
     ? graphData.nodes.filter(n => n.node_type === 'memory' || n.node_type === 'checkpoint').length
     : st.count;
+  const totalMemories = (typeof graphData !== 'undefined' && graphData && graphData.stats && Number(graphData.stats.total_memories) > 0)
+    ? Number(graphData.stats.total_memories)
+    : renderedMemories;
 
-  // Update top-right summary line
+  // Update top-right summary line (consistent with footer real active memory total + proper PT-PT singulars)
   const summaryEl = document.getElementById('brainSpatialSummaryTxt');
   if (summaryEl) {
     const nowTxt = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-    summaryEl.textContent = `${totalMemories.toLocaleString('pt-PT')} memórias · ${st.islands.length} projetos · sincronizado às ${nowTxt}`;
+    const memLbl = totalMemories === 1 ? 'memória' : 'memórias';
+    const projLbl = st.islands.length === 1 ? 'projeto' : 'projetos';
+    summaryEl.textContent = `${totalMemories.toLocaleString('pt-PT')} ${memLbl} · ${st.islands.length} ${projLbl} · sincronizado às ${nowTxt}`;
   }
 
   // Update workspace filter dropdown

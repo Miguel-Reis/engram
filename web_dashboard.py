@@ -1630,7 +1630,7 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "index.html not found"}, 404)
                 return
             st = os.stat(INDEX_HTML_PATH)
-            html_etag = f'W/"v7.1-carbon-{int(st.st_mtime)}-{st.st_size}"'
+            html_etag = f'W/"v12.0-studio-{int(st.st_mtime)}-{st.st_size}"'
             if self.headers.get("If-None-Match", "") == html_etag:
                 self.send_response(304)
                 self.send_header("ETag", html_etag)
@@ -1647,6 +1647,11 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Pragma", "no-cache")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:8765 http://localhost:8765; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+            )
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()
             if self.command != "HEAD":
@@ -1681,7 +1686,7 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/manifest.json":
             manifest = {
-                "name": "Engram v9.0 — Universal AI Memory & Swarm OS",
+                "name": "Engram v12.0 — Universal AI Memory & Swarm OS",
                 "short_name": "Engram",
                 "start_url": "/?app=1#graph",
                 "display": "standalone",

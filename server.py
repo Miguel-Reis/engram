@@ -28,12 +28,30 @@ class StdioMCPServer:
     sem depender de 'mcp.server.mcpserver' ou versões específicas do pacote 'mcp'.
     """
 
-    def __init__(self, name: str = "engram", version: str = "11.1.0") -> None:
+    CORE_PROFILE_TOOLS = (
+        "search_brain",
+        "store_fact",
+        "forget_fact",
+        "save_checkpoint",
+        "swarm_scout",
+        "swarm_impact_graph",
+        "swarm_symbol_lookup",
+        "brain_admin",
+    )
+
+    def __init__(self, name: str = "engram", version: str = "12.0.0") -> None:
         self.name = name
         self.version = version
         self.db: Any = None
         self.connected_client: Dict[str, Any] = {}
         self._tools: Dict[str, Dict[str, Any]] = {}
+
+    def get_exposed_tool_schemas(self, profile: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Return MCP tool schemas honoring ENGRAM_MCP_PROFILE=core|full (Progressive Disclosure)."""
+        prof = (profile or os.environ.get("ENGRAM_MCP_PROFILE", "full")).strip().lower()
+        if prof == "core":
+            return [self._tools[n]["schema"] for n in self.CORE_PROFILE_TOOLS if n in self._tools]
+        return [t["schema"] for t in self._tools.values()]
 
     READ_ONLY_TOOLS = {
         "search_brain",
@@ -250,11 +268,12 @@ class StdioMCPServer:
             return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
         if method == "tools/list":
+            profile_override = params.get("profile") if isinstance(params, dict) else None
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
                 "result": {
-                    "tools": [t["schema"] for t in self._tools.values()],
+                    "tools": self.get_exposed_tool_schemas(profile=profile_override),
                 },
             }
 
@@ -1700,6 +1719,94 @@ def brain_neural_feedback(
         )
     except Exception as exc:
         res = {"ok": False, "error": str(exc), "memory_id": memory_id}
+    return json.dumps(res, indent=2, ensure_ascii=False)
+
+
+@mcp.tool()
+def brain_admin(
+    action: str = "status",
+    workspace: str = "all",
+    payload_json: str = "{}",
+) -> str:
+    """Unified administrative gateway for Core MCP profile (status, eval, maintenance, distill, consolidate, export, utilization, runtime).
+
+    Args:
+        action: Operation name ('status', 'eval', 'maintenance', 'distill', 'consolidate', 'export', 'utilization', 'runtime')
+        workspace: Target workspace or 'all' (default 'all')
+        payload_json: Optional JSON string of action-specific parameters (default '{}')
+    """
+    target_db = mcp.db or db
+    act = (action or "status").strip().lower()
+    try:
+        extra = json.loads(payload_json) if payload_json else {}
+        if not isinstance(extra, dict):
+            extra = {}
+    except Exception:
+        extra = {}
+    try:
+        if act == "status":
+            from neural_cortex_engine import get_neural_cortex_status
+
+            res = {
+                "ok": True,
+                "profile": os.environ.get("ENGRAM_MCP_PROFILE", "full"),
+                "db_health": target_db.get_db_health(),
+                "neural": get_neural_cortex_status(target_db, workspace=workspace),
+            }
+        elif act == "eval":
+            from engram.cognitive.eval_harness import run_retrieval_eval
+
+            res = run_retrieval_eval(
+                mode=str(extra.get("mode") or "hybrid"),
+                top_k=int(extra.get("top_k") or 5),
+                offline=True,
+            )
+        elif act == "utilization":
+            from neural_cortex_engine import get_memory_utilization_stats
+
+            res = {"ok": True, "workspace": workspace, **get_memory_utilization_stats(target_db, workspace=workspace)}
+        elif act == "maintenance":
+            res = target_db.run_db_maintenance(
+                vacuum=bool(extra.get("vacuum", False)),
+                purge_test_ws=bool(extra.get("purge_test_ws", True)),
+            )
+        elif act == "distill":
+            from rule_distiller_engine import run_nightly_rule_distillation
+
+            res = run_nightly_rule_distillation(
+                target_db,
+                workspace=workspace,
+                min_occurrences=int(extra.get("min_occurrences") or 2),
+                dry_run=bool(extra.get("dry_run", True)),
+            )
+        elif act == "consolidate":
+            from engram.cognitive.consolidation import run_sleep_time_consolidation
+
+            res = run_sleep_time_consolidation(
+                target_db,
+                workspace=workspace,
+                dry_run=bool(extra.get("dry_run", False)),
+            )
+        elif act == "export":
+            from engram.cognitive.consolidation import export_portable_snapshot
+
+            res = export_portable_snapshot(
+                target_db,
+                workspace=workspace,
+                limit=int(extra.get("limit") or 500),
+            )
+        elif act == "runtime":
+            from runtime_detector import detect_runtime_profile
+
+            res = {"ok": True, "runtime": detect_runtime_profile(db=target_db, probe_local=False)}
+        else:
+            res = {
+                "ok": False,
+                "error": f"Unknown brain_admin action: {act}",
+                "available_actions": ["status", "eval", "utilization", "maintenance", "distill", "consolidate", "export", "runtime"],
+            }
+    except Exception as exc:
+        res = {"ok": False, "action": act, "error": str(exc)}
     return json.dumps(res, indent=2, ensure_ascii=False)
 
 

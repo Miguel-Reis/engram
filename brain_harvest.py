@@ -220,7 +220,13 @@ def clean_system_envelope(text: str) -> str:
     return " ".join(s.split()).strip()
 
 
-def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: BrainDB) -> int:
+def harvest_latest_turn(
+    transcript_path: str,
+    workspace: str,
+    conv_id: str,
+    db: BrainDB,
+    workspace_dir: str = "",
+) -> int:
     """Analisa os passos do último turno no transcript.jsonl e extrai memórias a custo 0 de tokens."""
     if not transcript_path or not os.path.isfile(transcript_path):
         return 0
@@ -293,35 +299,51 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
                 turn_user_goal = clean_system_envelope(raw_sys)[:110]
                 break
 
-    # Hook zero-LLM: deteta correções do utilizador no prompt e regista para o Nightly Rule Distiller
+    # Hook zero-LLM: deteta correções genuínas (Precision Gate v11.3) para o Nightly Rule Distiller
+    is_genuine_correction = False
     if turn_user_prompt and not is_subagent:
         matched_regex = False
         try:
-            from rule_distiller_engine import detect_correction_signal, record_correction
+            from rule_distiller_engine import (
+                detect_correction_signal,
+                passes_rule_precision_gate,
+                record_correction,
+            )
 
-            if detect_correction_signal(turn_user_prompt):
+            ok_gate, _ = passes_rule_precision_gate(turn_user_prompt, source="harvest_hook")
+            if ok_gate and detect_correction_signal(turn_user_prompt):
                 matched_regex = True
+                is_genuine_correction = True
                 record_correction(db, turn_user_prompt, workspace=workspace, source="harvest_hook")
-        except Exception:
-            pass
+        except Exception as exc:
+            from engram.core.logging import log_error
+
+            log_error("brain_harvest", "rule_distiller_regex", exc)
         if (not matched_regex) and len(turn_user_prompt) >= 24:
             try:
                 from neural_cortex_engine import classify_neural_correction
-                from rule_distiller_engine import record_correction
+                from rule_distiller_engine import passes_rule_precision_gate, record_correction
 
-                nc = classify_neural_correction(turn_user_prompt, threshold=0.52)
-                if (
-                    isinstance(nc, dict)
-                    and nc.get("is_correction") is True
-                    and float(nc.get("correction_prob", 0.0) or 0.0) >= 0.68
-                ):
-                    record_correction(db, turn_user_prompt, workspace=workspace, source="neural_harvest")
-            except Exception:
-                pass
+                ok_gate, _ = passes_rule_precision_gate(turn_user_prompt, source="neural_harvest")
+                if ok_gate:
+                    nc = classify_neural_correction(turn_user_prompt, threshold=0.52)
+                    if (
+                        isinstance(nc, dict)
+                        and nc.get("is_correction") is True
+                        and float(nc.get("correction_prob", 0.0) or 0.0) >= 0.76
+                    ):
+                        is_genuine_correction = True
+                        record_correction(db, turn_user_prompt, workspace=workspace, source="neural_harvest")
+            except Exception as exc:
+                from engram.core.logging import log_error
+
+                log_error("brain_harvest", "rule_distiller_neural", exc)
 
     turn_steps = steps[last_user_idx:]
     harvested_count = 0
     modified_files: List[str] = []
+    modified_file_paths: List[str] = []
+    assistant_text_parts: List[str] = []
     completed_actions: List[str] = []
     detected_errors: List[str] = []
     turn_input_tokens = 0
@@ -378,7 +400,10 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
             content = step.get("content", "") or ""
             tool_calls = step.get("tool_calls") or []
 
-        # 1. Extrai marcadores explícitos <!-- brain: Topico | Facto --> (suporta setas ->, =>, <, >)
+        if content:
+            assistant_text_parts.append(content[:4000])
+
+        # 1. Extrai marcadores explícitos <!-- brain: Topico | Facto --> via motor bi-temporal (auto-supersede)
         explicit_matches = re.findall(
             r"<!--\s*brain:\s*([^|\n`{}]{3,85}?)\s*\|\s*(.{6,450}?)\s*-->",
             content,
@@ -388,14 +413,30 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
             f_clean = " ".join(fact.strip().split())
             if any(x in t_clean.lower() for x in ("topico", "short topic", "\\s*")):
                 continue
-            _, is_new = db.store_fact(
-                topic=t_clean,
-                fact=f_clean,
-                workspace=workspace,
-                category="explicit_note",
-                tags="auto_harvested explicit",
-                importance=4,
-            )
+            is_new = False
+            try:
+                from cognitive_v10_engine import store_temporal_fact
+
+                tf_res = store_temporal_fact(
+                    db,
+                    topic=t_clean,
+                    fact=f_clean,
+                    workspace=workspace,
+                    category="explicit_note",
+                    tags="auto_harvested explicit",
+                    importance=4,
+                    auto_supersede=True,
+                )
+                is_new = bool(tf_res.get("ok"))
+            except Exception:
+                _, is_new = db.store_fact(
+                    topic=t_clean,
+                    fact=f_clean,
+                    workspace=workspace,
+                    category="explicit_note",
+                    tags="auto_harvested explicit",
+                    importance=4,
+                )
             if is_new:
                 harvested_count += 1
 
@@ -443,6 +484,8 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
                     if file_ws == workspace or workspace == "global":
                         if display_bname not in modified_files:
                             modified_files.append(display_bname)
+                        if tf_norm not in modified_file_paths:
+                            modified_file_paths.append(tf_norm)
                         if desc:
                             completed_actions.append(f"{display_bname}: {desc}")
 
@@ -467,17 +510,31 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
                             )
                             harvested_count += 1
 
-    # 3. Atualiza o Checkpoint automático do workspace + Auto-Refresh do Scout Map se houve alterações de código
+    # 3. Atualiza o Checkpoint automático do workspace + Auto-Refresh do Scout Map no diretório REAL do workspace
     if detected_errors and modified_files:
         bug_target = modified_files[-1]
-        db.store_fact(
-            topic=f"Auto-Bugfix: {bug_target} ({workspace})",
-            fact=f"Erro resolvido no turno: {detected_errors[-1]} -> Corrigido em {', '.join(modified_files[:3])}.",
-            workspace=workspace,
-            category="optimization",
-            tags=f"bugfix {bug_target} {workspace} erro",
-            importance=4,
-        )
+        try:
+            from cognitive_v10_engine import store_temporal_fact
+
+            store_temporal_fact(
+                db,
+                topic=f"Auto-Bugfix: {bug_target} ({workspace})",
+                fact=f"Erro resolvido no turno: {detected_errors[-1]} -> Corrigido em {', '.join(modified_files[:3])}.",
+                workspace=workspace,
+                category="optimization",
+                tags=f"bugfix {bug_target} {workspace} erro",
+                importance=4,
+                auto_supersede=True,
+            )
+        except Exception:
+            db.store_fact(
+                topic=f"Auto-Bugfix: {bug_target} ({workspace})",
+                fact=f"Erro resolvido no turno: {detected_errors[-1]} -> Corrigido em {', '.join(modified_files[:3])}.",
+                workspace=workspace,
+                category="optimization",
+                tags=f"bugfix {bug_target} {workspace} erro",
+                importance=4,
+            )
 
     if modified_files or completed_actions:
         checkpoint_goal = "" if is_subagent else (turn_user_goal or f"Desenvolvimento ativo em {workspace}")
@@ -489,10 +546,46 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
             last_completed="; ".join(completed_actions[-3:])[:300],
             key_files=", ".join(modified_files[-6:])[:200],
         )
+        # Bugfix v11.3: resolver o diretório REAL do workspace editado (nunca hardcoded __file__ de brain_mcp!)
+        target_scout_dir = ""
+        if workspace_dir and os.path.isdir(workspace_dir):
+            if db.normalize_workspace(workspace_dir) == workspace:
+                target_scout_dir = workspace_dir
+        if not target_scout_dir and modified_file_paths:
+            for mf_p in modified_file_paths:
+                cur_d = os.path.dirname(mf_p)
+                if os.path.isdir(cur_d) and db.normalize_workspace(cur_d) == workspace:
+                    # Prefer nearest git root if available
+                    from engram.core.git_scope import find_git_root
+
+                    g_root = find_git_root(cur_d)
+                    target_scout_dir = g_root if (g_root and db.normalize_workspace(g_root) == workspace) else cur_d
+                    break
+        if target_scout_dir and os.path.isdir(target_scout_dir):
+            try:
+                SwarmEngine(db).run_codebase_scout(target_scout_dir)
+            except Exception as exc:
+                from engram.core.logging import log_error
+
+                log_error("brain_harvest", "run_codebase_scout", exc)
+
+    # Citation-Based Implicit RL (v11.4): avaliar que memórias injetadas foram realmente usadas no turno
+    if assistant_text_parts or modified_files or is_genuine_correction:
         try:
-            SwarmEngine(db).run_codebase_scout(os.path.dirname(os.path.abspath(__file__)))
-        except Exception:
-            pass
+            from neural_cortex_engine import evaluate_implicit_citations
+
+            evaluate_implicit_citations(
+                db,
+                conversation_id=conv_id,
+                workspace=workspace,
+                assistant_text="\n".join(assistant_text_parts),
+                modified_files=modified_files,
+                is_user_correction=is_genuine_correction,
+            )
+        except Exception as exc:
+            from engram.core.logging import log_error
+
+            log_error("brain_harvest", "evaluate_implicit_citations", exc)
 
     if harvested_count > 0:
         try:
@@ -500,14 +593,14 @@ def harvest_latest_turn(transcript_path: str, workspace: str, conv_id: str, db: 
         except Exception:
             pass
 
-    # 4. Regista telemetria real do turno
+    # 4. Regista telemetria real e honesta do turno (colheita não fabrica poupança fictícia de tokens)
     db.log_telemetry(
         event_type="stop_harvest",
         conversation_id=conv_id,
         workspace=workspace,
         latency_ms=0.0,
         injected_tokens=0,
-        estimated_saved_tokens=harvested_count * 1200,
+        estimated_saved_tokens=0,
         details=(
             f"harvested={harvested_count} "
             f"in_tok={turn_input_tokens} "
@@ -602,7 +695,8 @@ def handle_stop(raw_stdin: str, host_hint: str = "auto") -> Dict[str, Any]:
             pass
 
         if transcript_path:
-            harvest_latest_turn(transcript_path, ws, conv_id, db)
+            ws_dir_candidate = raw_ws if (raw_ws and os.path.isdir(raw_ws)) else ""
+            harvest_latest_turn(transcript_path, ws, conv_id, db, workspace_dir=ws_dir_candidate)
         else:
             try:
                 SwarmEngine(db).on_turn_complete([], [], conversation_id=conv_id)

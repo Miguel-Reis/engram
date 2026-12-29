@@ -1033,12 +1033,12 @@ class OrbitEngine:
                 ).fetchone()
                 completed_swarm_tasks = int(r_tasks["c"] or 24)
             except Exception:
-                completed_swarm_tasks = 24
+                completed_swarm_tasks = 0
 
-            total_agents_fleet = 8
+            total_agents_fleet = 0
             try:
                 r_ag = conn.execute("SELECT COUNT(*) as c FROM office_agents;").fetchone()
-                total_agents_fleet = max(8, int(r_ag["c"] or 8))
+                total_agents_fleet = int(r_ag["c"] or 0)
             except Exception:
                 pass
 
@@ -1057,23 +1057,21 @@ class OrbitEngine:
                 ).fetchall()
             ]
 
-        saved_tokens = max(148500, int(stats.get("estimated_saved_tokens", 0) or 0) + completed_swarm_tasks * 6200)
-        # Orbit ROI Formula:
-        # 1) Engineering hours saved: each completed swarm task + scout AST pass + memory hit saves ~12 mins (0.2h)
+        # Honest ROI derived strictly from real recorded telemetry (no artificial 148,500 token or $249 floors)
+        real_telemetry_saved = max(0, int(stats.get("estimated_saved_tokens", 0) or 0))
+        saved_tokens = real_telemetry_saved
+        # Engineering time saved estimate: conservative 0.05h (~3m) per completed swarm task + 0.002h per 1k saved tokens
         hours_saved = round(
-            (completed_swarm_tasks * 0.22)
-            + (int(stats.get("total_memories", 20)) * 0.14)
-            + (saved_tokens / 45000.0),
-            1,
+            (completed_swarm_tasks * 0.05) + (saved_tokens / 500_000.0),
+            2,
         )
-        # 2) Direct LLM API / Token cost saved ($15 / 1M tokens blended frontier rate)
-        api_dollars_saved = round((saved_tokens / 1_000_000.0) * 15.0 + (completed_swarm_tasks * 0.45), 2)
-        # 3) Equivalent engineering value (@ $85/hr senior engineer / agency rate)
+        # Direct LLM API token cost saved ($15 / 1M frontier tokens blended)
+        api_dollars_saved = round((saved_tokens / 1_000_000.0) * 15.0, 2)
         engineering_value_usd = round(hours_saved * 85.0, 0)
 
         brief_points = [
             f"🧠 Shared Brain ativo em {len(stats.get('by_workspace', {}))} projetos com {stats.get('total_memories', 0)} memórias ({human_locked_cnt} protegidas por 'Human Edits Always Win').",
-            f"🛰️ Frota de {total_agents_fleet} agentes/subagentes monitorizada e {completed_swarm_tasks} tasks Swarm concluídas com validação AST + AI-Defence.",
+            f"🛰️ Frota de {total_agents_fleet} agentes monitorizada e {completed_swarm_tasks} tasks Swarm concluídas com validação AST + AI-Defence.",
             f"📬 Mission Control Inbox tem {inbox['needs_you_count']} itens a aguardar aprovação humana ('Needs Your Yes') e {inbox['approved_count']} já aprovados.",
             f"🔗 {len(handoffs)} pacotes de Hand-off entre subagentes prontos e {bridge['connected_count']}/{bridge['total_targets']} IDEs ligados via MCP Bridge.",
         ]
@@ -1083,7 +1081,7 @@ class OrbitEngine:
             "hours_saved": hours_saved,
             "api_cost_saved_usd": api_dollars_saved,
             "engineering_value_usd": int(engineering_value_usd),
-            "orbit_cloud_monthly_saved_usd": 249,
+            "orbit_cloud_monthly_saved_usd": 0,
         }
         trust_obj = {
             "human_locked_count": int(human_locked_cnt or 0),
@@ -1500,7 +1498,7 @@ class OrbitEngine:
             "rules_distilled": int(current_proj.get("rules_distilled") or 0),
             "synapses_reinforced": int(current_proj.get("synapses_reinforced") or 0),
             "duplicates_healed": int(current_proj.get("duplicates_healed") or 0),
-            "brain_iq_score": round(float(current_proj.get("brain_iq_score") or 85.0), 1),
+            "brain_iq_score": round(float(current_proj.get("brain_iq_score") or 0.0), 1),
             "learned_playbook": current_proj["learned_playbook"],
             "global_top_wisdom": self.get_global_brain_top_wisdom(current_workspace=ws, top_k=3),
             "last_evolution_summary": str(current_proj.get("last_evolution_summary") or ""),
@@ -1772,8 +1770,28 @@ class OrbitEngine:
         total_synapses = int(st.get("synapses_reinforced") or 0) + synapses_boosted
         total_healed = int(st.get("duplicates_healed") or 0) + healed_duplicates
 
-        iq_gain = round(min(2.4, 0.35 + (new_rules_created * 0.55) + (synapses_boosted * 0.12) + (healed_duplicates * 0.3)), 2)
-        new_iq = round(min(99.8, float(st.get("brain_iq_score") or 88.0) + iq_gain), 1)
+        # Honest maturity score derived strictly from actual rules + synapses + workspace memories (zero monotonic +0.35 creep to 99.8%)
+        ws_active_mems = 0
+        try:
+            with self.db._connect() as conn:
+                r_cnt = conn.execute(
+                    "SELECT COUNT(*) AS c FROM memories WHERE LOWER(workspace) = ? AND superseded_by IS NULL;",
+                    (ws,),
+                ).fetchone()
+                ws_active_mems = int(r_cnt["c"] or 0) if r_cnt else 0
+        except Exception:
+            ws_active_mems = 0
+        old_iq = float(st.get("brain_iq_score") or 0.0)
+        new_iq = round(
+            min(
+                100.0,
+                min(45.0, total_rules * 4.5)
+                + min(30.0, total_synapses * 1.2)
+                + min(25.0, ws_active_mems * 0.25),
+            ),
+            1,
+        )
+        iq_gain = round(max(0.0, new_iq - old_iq), 2)
 
         evo_summary = (
             f"Ciclo #{prev_cycles}: +{new_rules_created} Meta-Regras, "
@@ -2165,17 +2183,28 @@ class OrbitEngine:
                 "[🌐 Global] Validar sempre AST/testes antes de declarar uma tarefa como concluída.",
             ]
 
+        # Honest Global Maturity Score computed from real axioms + memories + vault notes (never hardcoded 99.8%)
+        real_global_iq = round(
+            min(
+                100.0,
+                min(45.0, len(top_global_playbook) * 4.5)
+                + min(30.0, vault_notes_indexed * 3.0)
+                + min(25.0, transcripts_scanned * 1.25),
+            ),
+            1,
+        )
+
         with self.db._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO self_learn_projects (workspace, enabled, proactive_enabled, cycles_run, rules_distilled, synapses_reinforced, brain_iq_score, learned_playbook_json, last_evolution_summary)
-                VALUES ('global', 1, 1, 1, ?, ?, 99.8, ?, ?)
+                VALUES ('global', 1, 1, 1, ?, ?, ?, ?, ?)
                 ON CONFLICT(workspace) DO UPDATE SET
                     enabled = 1,
                     proactive_enabled = 1,
                     cycles_run = COALESCE(cycles_run, 0) + 1,
                     rules_distilled = ?,
-                    brain_iq_score = 99.8,
+                    brain_iq_score = ?,
                     learned_playbook_json = ?,
                     last_evolution_summary = ?,
                     updated_at = CURRENT_TIMESTAMP;
@@ -2183,9 +2212,11 @@ class OrbitEngine:
                 (
                     len(top_global_playbook),
                     len(top_global_playbook) * 3,
+                    real_global_iq,
                     json.dumps(top_global_playbook, ensure_ascii=False),
                     f"Córtex Global Unificado: {len(top_global_playbook)} axiomas universais ({transcripts_scanned} conversas + {vault_notes_indexed} notas Vault)",
                     len(top_global_playbook),
+                    real_global_iq,
                     json.dumps(top_global_playbook, ensure_ascii=False),
                     f"Córtex Global Unificado: {len(top_global_playbook)} axiomas universais ({transcripts_scanned} conversas + {vault_notes_indexed} notas Vault)",
                 ),
@@ -2195,7 +2226,7 @@ class OrbitEngine:
 
         return {
             "ok": True,
-            "global_iq_score": 99.8,
+            "global_iq_score": real_global_iq,
             "global_rules_count": len(top_global_playbook),
             "cross_project_rules_promoted": len(top_global_playbook),
             "bugfixes_promoted": max(1, len(top_global_playbook) // 2),

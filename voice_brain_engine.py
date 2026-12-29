@@ -149,21 +149,15 @@ ALL_ORAL_FILLERS: List[re.Pattern[str]] = [
 VOICE_DETECTION_PATTERNS: List[re.Pattern[str]] = [
     re.compile(p, re.IGNORECASE)
     for p in [
-        r"\bent[ãa]o\b",
+        # Unambiguous spoken/STT dictation cues (v11.3: removed normal typed PT words like 'então', 'olha', 'por favor', 'basicamente')
         r"\bolha l[áa]\b",
-        r"\bolha\b",
         r"\btipo assim\b",
-        r"\bbasicamente\b",
-        r"\bo que eu queria\b",
+        r"\bo que eu queria era\b",
         r"\bv[êe] l[áa] se consegues\b",
-        r"\bpodes ver\b",
-        r"\bfaz favor\b",
-        r"\bpor favor v[êe]\b",
-        r"\bpor favor\b",
         r"\bdiz-me uma coisa\b",
-        r"\bescuta\b",
         r"\bhey antigravity\b",
         r"\bok antigravity\b",
+        r"\bokay antigravity\b",
         r"\bponto py\b",
         r"\bdot py\b",
         r"\bponto html\b",
@@ -215,20 +209,14 @@ def analyze_voice_input(raw_query: str, has_audio_media: bool = False) -> Dict[s
             "estimated_tokens_saved": 420 if has_audio_media else 0,
         }
 
-    # 1. Detetar se é voz
+    # 1. Detetar se é voz (v11.3: apenas áudio explícito ou marcadores inequívocos de ditado STT;
+    #    removida a heurística de frases minúsculas >= 14 palavras que gerava falsos positivos em PT escrito)
     is_voice = bool(has_audio_media)
     if not is_voice:
         for pat in VOICE_DETECTION_PATTERNS:
             if pat.search(raw_q):
                 is_voice = True
                 break
-
-    if not is_voice:
-        words = raw_q.split()
-        code_punct = set("`(){}[]/\\;=<>\"'")
-        has_code_punct = any(ch in code_punct for ch in raw_q)
-        if len(words) >= 14 and not has_code_punct and raw_q.lower() == raw_q:
-            is_voice = True
 
     # 2. Normalizar pontuação e extensões de voz inline
     clean = raw_q
@@ -308,6 +296,8 @@ def analyze_voice_input(raw_query: str, has_audio_media: bool = False) -> Dict[s
         "filler_removed_count": filler_count,
         "removed_fillers": removed_fillers,
         "fillers_removed": removed_fillers,
+        "measured_filler_tokens_saved": filler_saved,
+        "estimated_concise_tokens_saved": concise_saved,
         "raw_tokens_est": raw_tokens_est,
         "clean_tokens_est": clean_tokens_est,
         "voice_concise_directive": concise_directive,

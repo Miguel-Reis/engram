@@ -130,6 +130,73 @@ def register_cognitive_routes(
             log_error("routes_cognitive", "GET /api/v11/neural/search", exc)
             handler._send_json({"ok": False, "error": str(exc), "query": q, "workspace": ws, "fallback": True}, 500)
 
+    @router.get("/api/v11/neural/eval")
+    def _v11_eval(handler: Any, qs: Dict[str, Any], **_kw: Any) -> None:
+        mode = (qs.get("mode", ["hybrid"])[0] or "hybrid").strip().lower()
+        top_k = safe_int(qs.get("top_k", ["5"])[0], default=5, min_v=1, max_v=20)
+        try:
+            from engram.cognitive.eval_harness import run_retrieval_eval
+
+            handler._send_json(run_retrieval_eval(mode=mode, top_k=top_k, offline=True))
+        except Exception as exc:
+            log_error("routes_cognitive", "GET /api/v11/neural/eval", exc)
+            handler._send_json({"ok": False, "error": str(exc), "fallback": True}, 500)
+
+    @router.get("/api/v12/utilization")
+    def _v12_utilization(handler: Any, qs: Dict[str, Any], **_kw: Any) -> None:
+        ws = qs.get("workspace", ["all"])[0] or "all"
+        try:
+            from neural_cortex_engine import get_memory_utilization_stats
+
+            handler._send_json({"ok": True, "workspace": ws, **get_memory_utilization_stats(db_factory(), workspace=ws)})
+        except Exception as exc:
+            log_error("routes_cognitive", "GET /api/v12/utilization", exc)
+            handler._send_json({"ok": False, "error": str(exc), "fallback": True}, 500)
+
+    @router.post("/api/v12/consolidate")
+    def _v12_consolidate(handler: Any, body: Any, db: Any, **_kw: Any) -> None:
+        data = body if isinstance(body, dict) else {}
+        ws = str(data.get("workspace", "all") or "all").strip()
+        dry_run = _safe_bool(data.get("dry_run", False), default=False)
+        stale_days = safe_int(data.get("stale_days", 14), default=14, min_v=1, max_v=365)
+        try:
+            from engram.cognitive.consolidation import run_sleep_time_consolidation
+
+            res = run_sleep_time_consolidation(db, workspace=ws, dry_run=dry_run, stale_days=stale_days)
+            if not dry_run:
+                invalidate_cache()
+            handler._send_json(res)
+        except Exception as exc:
+            log_error("routes_cognitive", "POST /api/v12/consolidate", exc)
+            handler._send_json({"ok": False, "error": str(exc), "fallback": True}, 500)
+
+    @router.get("/api/v12/export")
+    def _v12_export(handler: Any, qs: Dict[str, Any], **_kw: Any) -> None:
+        ws = qs.get("workspace", ["all"])[0] or "all"
+        limit = safe_int(qs.get("limit", ["500"])[0], default=500, min_v=1, max_v=5000)
+        try:
+            from engram.cognitive.consolidation import export_portable_snapshot
+
+            handler._send_json(export_portable_snapshot(db_factory(), workspace=ws, limit=limit))
+        except Exception as exc:
+            log_error("routes_cognitive", "GET /api/v12/export", exc)
+            handler._send_json({"ok": False, "error": str(exc), "fallback": True}, 500)
+
+    @router.post("/api/v12/import")
+    def _v12_import(handler: Any, body: Any, db: Any, **_kw: Any) -> None:
+        data = body if isinstance(body, dict) else {}
+        jsonl_text = str(data.get("jsonl", "") or "")
+        records = data.get("records") if isinstance(data.get("records"), list) else None
+        try:
+            from engram.cognitive.consolidation import import_portable_snapshot
+
+            res = import_portable_snapshot(db, jsonl_text=jsonl_text, records=records)
+            invalidate_cache()
+            handler._send_json(res)
+        except Exception as exc:
+            log_error("routes_cognitive", "POST /api/v12/import", exc)
+            handler._send_json({"ok": False, "error": str(exc), "fallback": True}, 500)
+
     @router.post("/api/v10/temporal/store")
     def _v10_temporal_store(handler: Any, body: Any, db: Any, **_kw: Any) -> None:
         data = body if isinstance(body, dict) else {}

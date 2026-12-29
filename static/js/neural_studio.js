@@ -76,12 +76,20 @@ function renderNeuralStudioPage() {
   const l3Badge = document.getElementById('npL3Badge');
   const l3Val = document.getElementById('npL3Value');
   const l3Sub = document.getElementById('npL3Sub');
-  const accPct = l3.accuracy != null ? ((Number(l3.accuracy) <= 1 ? Number(l3.accuracy) * 100 : Number(l3.accuracy)).toFixed(1) + '%') : '--';
-  const lossStr = l3.final_loss != null ? Number(l3.final_loss).toFixed(4) : '--';
-  if (l3Badge) l3Badge.textContent = `${l3.params_count || 625} PARAMS · ${l3.epochs || 0} EP`;
-  if (l3Val) l3Val.textContent = l3.trained ? `Acc ${accPct} · Loss ${lossStr}` : 'Por Treinar';
+  const calMode = l3.calibration_mode || (l3.trained ? 'contrastive_prior' : 'untrained');
+  const valAccRaw = l3.val_accuracy != null ? l3.val_accuracy : l3.accuracy;
+  const accPct = valAccRaw != null ? ((Number(valAccRaw) <= 1 ? Number(valAccRaw) * 100 : Number(valAccRaw)).toFixed(1) + '%') : '--';
+  const aucStr = l3.val_auc != null ? Number(l3.val_auc).toFixed(2) : '--';
+  const lossStr = (l3.val_loss != null ? Number(l3.val_loss) : (l3.final_loss != null ? Number(l3.final_loss) : null));
+  const lossDisp = lossStr != null ? lossStr.toFixed(4) : '--';
+  const minFb = l3.min_feedback_for_live_rl || 30;
+  const realFb = l3.real_feedback_count ?? l3.feedback_total ?? 0;
+  if (l3Badge) l3Badge.textContent = calMode === 'live_rl' ? `LIVE RL · ${l3.epochs || 0} EP` : `PRIOR (${realFb}/${minFb} FB)`;
+  if (l3Val) l3Val.textContent = l3.trained ? `Val ${accPct} · AUC ${aucStr}` : 'Por Treinar';
   if (l3Sub) {
-    l3Sub.textContent = `${l3.samples_count || 0} samples · 👍/👎 ${l3.feedback_total || 0} · Hebbian ${l3.hebbian_edges_updated || 0}`;
+    const util = s11.memory_utilization || {};
+    const utilTxt = util.total_injections > 0 ? ` · Util ${Number(util.utilization_pct || 0).toFixed(0)}%` : '';
+    l3Sub.textContent = `Loss ${lossDisp} · 👍/👎 ${realFb} · Blend ${Math.round(Number(l3.mlp_blend_weight || 0.15) * 100)}%${utilTxt}`;
     l3Sub.title = l3Sub.textContent;
   }
 
@@ -96,7 +104,10 @@ function renderNeuralStudioPage() {
   }
 
   const hebEl = document.getElementById('neuralMlpHebbianPill');
-  if (hebEl) hebEl.textContent = `Hebbian: ${l3.hebbian_edges_updated || 0} sinapses`;
+  if (hebEl) {
+    const hebCnt = Number(l3.hebbian_edges_updated || 0);
+    hebEl.textContent = `Hebbian: ${hebCnt} ${hebCnt === 1 ? 'sinapse' : 'sinapses'}`;
+  }
 
   // Render Loss Curve SVG
   const lossBox = document.getElementById('neuralPageLossBox');

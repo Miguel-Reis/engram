@@ -12,6 +12,38 @@ from typing import Any, Dict, List, Optional, Tuple
 
 MAX_EPHEMERAL_CHARS = 1350  # ~320 tokens max budget (inclui Scout Shared Map)
 _LOCAL_IMPORTS_LOADED = False
+_GLOBAL_BRAIN_CACHE: Dict[Tuple[str, str, str], Tuple[float, List[str]]] = {}
+_ORBIT_BY_DB: Dict[str, Any] = {}
+_GLOBAL_BRAIN_TTL_SEC = 60.0
+_PRE_INVOKE_ENRICH_BUDGET_MS = 250.0
+
+
+def _get_cached_orbit(active_db: Any) -> Any:
+    db_key = os.path.abspath(str(getattr(active_db, "db_path", "default")))
+    orb = _ORBIT_BY_DB.get(db_key)
+    if orb is None:
+        orb = OrbitEngine(active_db)
+        _ORBIT_BY_DB[db_key] = orb
+    return orb
+
+
+def _get_cached_global_brain_top3(orb: Any, query: str, workspace: str, top_k: int = 3) -> List[str]:
+    db_key = os.path.abspath(str(getattr(getattr(orb, "db", None), "db_path", "default")))
+    q_key = re.sub(r"\s+", " ", (query or "").strip().lower())[:48]
+    cache_key = (db_key, str(workspace or "global").lower(), q_key)
+    now_m = time.monotonic()
+    hit = _GLOBAL_BRAIN_CACHE.get(cache_key)
+    if hit is not None and (now_m - hit[0]) < _GLOBAL_BRAIN_TTL_SEC:
+        return hit[1]
+    res = orb.get_global_brain_top_wisdom(
+        query=query,
+        current_workspace=workspace,
+        top_k=top_k,
+    ) or []
+    if len(_GLOBAL_BRAIN_CACHE) >= 64:
+        _GLOBAL_BRAIN_CACHE.clear()
+    _GLOBAL_BRAIN_CACHE[cache_key] = (now_m, list(res))
+    return list(res)
 
 
 def _ensure_local_imports() -> None:
@@ -723,20 +755,27 @@ def build_ephemeral_context(
     else:
         header_line = f"[BRAIN_MEMORY|ws={workspace}|mode={mode_tag}]"
     parts: List[str] = [header_line]
+    t_build_start = time.perf_counter()
+
+    def _within_budget() -> bool:
+        return ((time.perf_counter() - t_build_start) * 1000.0) < _PRE_INVOKE_ENRICH_BUDGET_MS
 
     active_db = db or BrainDB()
     d_line = ""
     router_line = ""
     if not is_micro:
-        if skill_context is None and user_query:
+        if skill_context is None and user_query and _within_budget():
             try:
                 from skill_resolver_engine import SkillResolverEngine
                 skill_context = SkillResolverEngine(active_db).resolve_skills_for_query(user_query, top_k=2)
-            except Exception:
+            except Exception as exc:
+                from engram.core.logging import log_error
+
+                log_error("brain_inject", "skill_resolver", exc)
                 skill_context = None
         if skill_context:
             d_line = skill_context.get("directive_line", "")
-        if _should_inject_swarm_router(user_query):
+        if _should_inject_swarm_router(user_query) and _within_budget():
             if swarm_model_matrix and swarm_model_matrix.get("directive_line"):
                 router_line = str(swarm_model_matrix["directive_line"])
             else:
@@ -765,23 +804,23 @@ def build_ephemeral_context(
         chk_line = f"CHK({checkpoint.get('project') or workspace}):Goal={c_goal}|St={c_status}|Files={c_files}"
         parts.append(chk_line[:220])
 
-    # 2. Stable Prefix: Pagoda LSM Timeline (quando not is_micro)
-    if not is_micro:
+    # 2. Stable Prefix: Pagoda LSM Timeline (apenas se houver budget de latência)
+    if not is_micro and _within_budget():
         try:
             from pagoda_fold_engine import PagodaFoldEngine
-            pagoda_res = PagodaFoldEngine(active_db).get_active_pagoda_timeline(workspace=workspace, max_chars=260)
+            pagoda_res = PagodaFoldEngine(active_db).get_active_pagoda_timeline(workspace=workspace, max_chars=220)
             p_line = pagoda_res.get("pagoda_line", "")
             if p_line:
                 parts.append(p_line)
-        except Exception:
-            pass
+        except Exception as exc:
+            from engram.core.logging import log_error
 
-    # 3. Stable Prefix: Scout Map / Delta Cache Marker
+            log_error("brain_inject", "pagoda_timeline", exc)
+
+    # 3. Stable Prefix: Scout Map / Prompt-Cache-Safe Delta Cache Marker (zero contadores voláteis)
     if not is_micro:
         if delta_info and delta_info.get("scout_unchanged"):
-            parts.append(
-                f"⚡[DELTA_CACHE|turn=#{delta_info.get('turn_number', 2)}|scout_map=cached_unchanged|mems_cached={delta_info.get('cached_count', 0)}|saved=~{delta_info.get('delta_saved_tokens', 0)}tok]"
-            )
+            parts.append("⚡[DELTA_CACHE|scout_map=cached_unchanged]")
         elif scout_map:
             scout_budget = min(320, max(140, (max_chars - reserved_for_suffix) // 3))
             parts.append(select_relevant_scout_map(scout_map, user_query=user_query, max_len=scout_budget))
@@ -836,12 +875,18 @@ def build_ephemeral_context(
         ws_tag = f"[{m_ws}]" if (m_ws not in ("global", workspace)) else ""
         return f"- {pin_prefix}{t_badge}{ws_tag}{topic}:{fact}"
 
-    # 4. Stable Prefix: Injetar Pinned / Human-Locked Directives
+    # 4. Stable Prefix: Injetar Pinned / Human-Locked Directives (ordem determinística por ID para KV-Cache)
+    pinned_mems.sort(key=lambda x: (-int(x.get("human_locked") or 0), int(x.get("id") or 0)))
     if not is_micro:
         for m in pinned_mems:
             entry = _format_memory_entry(m)
             if entry and sum(len(p) for p in parts) + len(entry) + 2 + reserved_for_suffix <= max_chars:
                 parts.append(entry)
+
+    # --- Boundary explícito Prompt-Cache-Safe entre prefixo estável e cauda dinâmica do turno ---
+    if not is_micro:
+        if sum(len(p) for p in parts) + 18 + reserved_for_suffix <= max_chars:
+            parts.append("[BRAIN_DYNAMIC]")
 
     # 5. Volatile Elements: JEV System 1 Route
     if jev_route:
@@ -877,78 +922,76 @@ def build_ephemeral_context(
 
     is_delta = bool(delta_info and delta_info.get("is_delta_turn"))
     effective_gb_query = user_query or str((jev_route or {}).get("intent") or workspace)
-    try:
-        orb = OrbitEngine()
-        if not is_delta and not is_micro:
-            bcasts = orb.get_active_broadcasts(workspace=workspace, limit=1)
-            seen_bc: set[str] = set()
-            for bc in bcasts:
-                bc_txt = compress_fact_telegraphic(bc.get("directive", ""), 95)
-                if bc_txt.lower() in seen_bc:
-                    continue
-                seen_bc.add(bc_txt.lower())
-                bc_line = f"📡[ORBIT|{bc['target_scope']}]:{bc_txt}"
-                if sum(len(p) for p in parts) + len(bc_line) + 2 + reserved_for_suffix <= max_chars:
-                    parts.append(bc_line)
-        if not is_micro and not is_delta:
-            handoffs = orb.get_recent_handoffs(workspace=workspace, limit=1)
-            if handoffs:
-                ho = handoffs[0]
-                ho_line = f"🔗[HANDOFF|{ho['from_agent']}->{ho['to_scope']}|{ho['modified_files'][:40]}]:{compress_fact_telegraphic(ho['summary'], 85)}"
-                if sum(len(p) for p in parts) + len(ho_line) + 2 + reserved_for_suffix <= max_chars:
-                    parts.append(ho_line)
-            dots_dag = (orbit_brief or {}).get("dots_dag") if orbit_brief else orb.get_dots_dag(workspace=workspace)
-            ready_list = (dots_dag or {}).get("ready_tasks") or (dots_dag or {}).get("ready_dots") or []
-            if ready_list:
-                r_str = "; ".join(f"{d['dot_id']}(P{d.get('priority', 2)}):{d['title'][:38]}" for d in ready_list[:2])
-                dots_line = f"🎯[DOTS_READY|unblocked={len(ready_list)}]:{r_str}"
-                if sum(len(p) for p in parts) + len(dots_line) + 2 + reserved_for_suffix <= max_chars:
-                    parts.append(dots_line)
-            sl_state = (orbit_brief or {}).get("self_learn") if orbit_brief else orb.get_self_learn_status(workspace=workspace)
-            if sl_state and sl_state.get("enabled"):
-                playbook = sl_state.get("learned_playbook") or []
-                if playbook:
-                    pb_str = " | ".join(compress_fact_telegraphic( orb._extract_clean_rule_payload(str(p)), 65) for p in playbook[:2])
-                    sl_line = f"🧬[SELF_LEARN|iq={sl_state.get('brain_iq_score', 90)}%|cycles={sl_state.get('cycles_run', 1)}]:{pb_str}"
-                    if sum(len(p) for p in parts) + len(sl_line) + 2 + reserved_for_suffix <= max_chars:
-                        parts.append(sl_line)
-                # Modo Global Total Sempre Ativo (v6.2 Cross-Encoder Reranked para a query atual)
-                global_top3 = orb.get_global_brain_top_wisdom(
-                    query=effective_gb_query,
-                    current_workspace=workspace,
-                    top_k=3,
-                )
+    if _within_budget():
+        try:
+            orb = _get_cached_orbit(active_db)
+            if not is_delta and not is_micro:
+                bcasts = orb.get_active_broadcasts(workspace=workspace, limit=1)
+                seen_bc: set[str] = set()
+                for bc in bcasts:
+                    bc_txt = compress_fact_telegraphic(bc.get("directive", ""), 95)
+                    if bc_txt.lower() in seen_bc:
+                        continue
+                    seen_bc.add(bc_txt.lower())
+                    bc_line = f"📡[ORBIT|{bc['target_scope']}]:{bc_txt}"
+                    if sum(len(p) for p in parts) + len(bc_line) + 2 + reserved_for_suffix <= max_chars:
+                        parts.append(bc_line)
+            if not is_micro and not is_delta and _within_budget():
+                handoffs = orb.get_recent_handoffs(workspace=workspace, limit=1)
+                if handoffs:
+                    ho = handoffs[0]
+                    ho_line = f"🔗[HANDOFF|{ho['from_agent']}->{ho['to_scope']}|{ho['modified_files'][:40]}]:{compress_fact_telegraphic(ho['summary'], 85)}"
+                    if sum(len(p) for p in parts) + len(ho_line) + 2 + reserved_for_suffix <= max_chars:
+                        parts.append(ho_line)
+                dots_dag = (orbit_brief or {}).get("dots_dag") if orbit_brief else orb.get_dots_dag(workspace=workspace)
+                ready_list = (dots_dag or {}).get("ready_tasks") or (dots_dag or {}).get("ready_dots") or []
+                if ready_list:
+                    r_str = "; ".join(f"{d['dot_id']}(P{d.get('priority', 2)}):{d['title'][:38]}" for d in ready_list[:2])
+                    dots_line = f"🎯[DOTS_READY|unblocked={len(ready_list)}]:{r_str}"
+                    if sum(len(p) for p in parts) + len(dots_line) + 2 + reserved_for_suffix <= max_chars:
+                        parts.append(dots_line)
+                sl_state = (orbit_brief or {}).get("self_learn") if orbit_brief else orb.get_self_learn_status(workspace=workspace)
+                if sl_state and sl_state.get("enabled"):
+                    playbook = sl_state.get("learned_playbook") or []
+                    if playbook:
+                        pb_str = " | ".join(compress_fact_telegraphic(orb._extract_clean_rule_payload(str(p)), 65) for p in playbook[:2])
+                        sl_line = f"🧬[SELF_LEARN|rules={len(playbook)}]:{pb_str}"
+                        if sum(len(p) for p in parts) + len(sl_line) + 2 + reserved_for_suffix <= max_chars:
+                            parts.append(sl_line)
+                    # Global Brain Top-3 com cache TTL 60s (sem vanity tag iq=99.8%)
+                    if _within_budget():
+                        global_top3 = _get_cached_global_brain_top3(orb, effective_gb_query, workspace, top_k=3)
+                        if global_top3:
+                            gb_str = " | ".join(compress_fact_telegraphic(str(g), 68) for g in global_top3[:3])
+                            gb_line = f"🌐[GLOBAL_BRAIN|top3]:{gb_str}"
+                            if sum(len(p) for p in parts) + len(gb_line) + 2 + reserved_for_suffix <= max_chars:
+                                parts.append(gb_line)
+            elif not is_micro and is_delta and _within_budget():
+                global_top3 = _get_cached_global_brain_top3(orb, effective_gb_query, workspace, top_k=3)
                 if global_top3:
-                    gb_str = " | ".join(compress_fact_telegraphic(str(g), 68) for g in global_top3[:3])
-                    gb_line = f"🌐[GLOBAL_BRAIN|top3|iq=99.8%]:{gb_str}"
+                    gb_str = " | ".join(compress_fact_telegraphic(str(g), 64) for g in global_top3[:3])
+                    gb_line = f"🌐[GLOBAL_BRAIN|top3]:{gb_str}"
                     if sum(len(p) for p in parts) + len(gb_line) + 2 + reserved_for_suffix <= max_chars:
                         parts.append(gb_line)
-        elif not is_micro and is_delta:
-            global_top3 = orb.get_global_brain_top_wisdom(
-                query=effective_gb_query,
-                current_workspace=workspace,
-                top_k=3,
-            )
-            if global_top3:
-                gb_str = " | ".join(compress_fact_telegraphic(str(g), 64) for g in global_top3[:3])
-                gb_line = f"🌐[GLOBAL_BRAIN|top3|iq=99.8%]:{gb_str}"
-                if sum(len(p) for p in parts) + len(gb_line) + 2 + reserved_for_suffix <= max_chars:
-                    parts.append(gb_line)
-    except Exception:
-        pass
+        except Exception as exc:
+            from engram.core.logging import log_error
 
-    # 8. Volatile Elements: Lookahead Notices
+            log_error("brain_inject", "orbit_enrichment", exc)
+
+    # 8. Volatile Elements: Lookahead Notices (reutiliza active_db sem abrir nova conexão)
     if lookahead_notices:
         for ln_notice in lookahead_notices[:2]:
             if sum(len(p) for p in parts) + len(ln_notice) + 2 + reserved_for_suffix <= max_chars:
                 parts.append(ln_notice)
-    elif recent_actions:
+    elif recent_actions and _within_budget():
         try:
-            for ln_notice in get_notice_lookahead_alerts(BrainDB(), workspace, recent_actions, user_query)[:2]:
+            for ln_notice in get_notice_lookahead_alerts(active_db, workspace, recent_actions, user_query)[:2]:
                 if sum(len(p) for p in parts) + len(ln_notice) + 2 + reserved_for_suffix <= max_chars:
                     parts.append(ln_notice)
-        except Exception:
-            pass
+        except Exception as exc:
+            from engram.core.logging import log_error
+
+            log_error("brain_inject", "lookahead_notices", exc)
 
     # 9. Volatile Elements: Dynamic Query-Matched Memories
     for m in dynamic_mems:
@@ -1536,7 +1579,12 @@ def handle_pre_invocation(raw_stdin: str, host_hint: str = "auto") -> Dict[str, 
         voice_context=voice_ctx,
         runtime_profile=runtime_profile,
     )
-    if (not micro_mode) and len(user_query) >= 24 and (not is_subagent):
+    if (
+        (not micro_mode)
+        and len(user_query) >= 24
+        and (not is_subagent)
+        and (((time.perf_counter() - t0) * 1000.0) < _PRE_INVOKE_ENRICH_BUDGET_MS)
+    ):
         try:
             from cognitive_v10_engine import hipporag_ppr_retrieve
 
@@ -1565,14 +1613,34 @@ def handle_pre_invocation(raw_stdin: str, host_hint: str = "auto") -> Dict[str, 
                             f"{ephemeral_msg}\n{hippo_line}" if ephemeral_msg else hippo_line
                         )
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            from engram.core.logging import log_error
+
+            log_error("brain_inject", "hipporag_2hop", exc)
+
+    # Persist real injection trace for Citation-Based Implicit RL & Memory Utilization %
+    if memories and not micro_mode:
+        try:
+            from neural_cortex_engine import record_injection_trace
+
+            record_injection_trace(db, conv_id, ws, user_query, memories)
+        except Exception as exc:
+            from engram.core.logging import log_error
+
+            log_error("brain_inject", "record_injection_trace", exc)
+
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     injected_tokens = max(1, len(ephemeral_msg) // 4)
+    # Honest measured savings (delta cache + filler compression + avoided full-file scan proportional to matched hits)
+    voice_measured_saved = int(
+        (voice_ctx.get("voice_analysis") or {}).get("measured_filler_tokens_saved")
+        or voice_ctx.get("measured_filler_tokens_saved")
+        or 0
+    )
     estimated_saved = (
-        (4500 if memories else 1500)
-        + int(delta_info.get("delta_saved_tokens") or 0)
-        + int(voice_ctx.get("total_estimated_tokens_saved") or 0)
+        int(delta_info.get("delta_saved_tokens") or 0)
+        + voice_measured_saved
+        + (min(len(memories), 6) * 180)
     )
 
     db.log_telemetry(

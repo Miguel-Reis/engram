@@ -47,6 +47,62 @@ _CORRECTION_PATTERNS: List[Tuple[str, re.Pattern[str]]] = [
 _FENCED_CODE_RE = re.compile(r"```[\s\S]*?```", re.MULTILINE)
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9_\u00C0-\u024F]{2,}")
 
+_QUESTION_START_RE = re.compile(
+    r"^(?:o\s+que|qual|quais|como|onde|porqu[eê]|posso|se\s+der|achas\s+que|ser[áa]\s+que|"
+    r"what|how|why|where|when|which|can\s+i|could\s+you|would\s+you|is\s+there|are\s+there)\b",
+    re.IGNORECASE,
+)
+_CASUAL_APPROVAL_RE = re.compile(
+    r"^(?:sim|ok|okay|certo|claro|perfeito|bora|avan[çc]a|podes\s+avan[çc]ar|faz\s+isso|"
+    r"faz\s+o\s+que\s+achares|yes|yep|sure|go\s+ahead|proceed|looks\s+good|sounds\s+good)\b",
+    re.IGNORECASE,
+)
+_EPHEMERAL_TASK_RE = re.compile(
+    r"\b(?:n[ãa]o\s+precisas\s+atualizar|apenas\s+desta\s+vez|s[óo]\s+desta\s+vez|"
+    r"just\s+this\s+once|for\s+this\s+one|o\s+que\s+achares\s+(?:que\s+)?vai\s+ser\s+melhor|"
+    r"posso\s+fazer\s+com\s+isso)\b",
+    re.IGNORECASE,
+)
+_NORMATIVE_CUE_RE = re.compile(
+    r"\b(?:nunca|sempre|evita|prefiro|prefere|regra|deixa\s+de|a\s+partir\s+de\s+agora|"
+    r"n[ãa]o\s+uses|n[ãa]o\s+fa[çc]as|lembra[-\s]te|never|always|avoid|prefer|must|"
+    r"from\s+now\s+on|stop\s+doing|don['’]?t\s+use|do\s+not\s+use|instead\s+of)\b",
+    re.IGNORECASE,
+)
+
+
+def passes_rule_precision_gate(text: str, source: str = "chat") -> Tuple[bool, str]:
+    """
+    Deterministic Precision Gate (v11.3) preventing casual questions, chat approvals,
+    and one-off task instructions from polluting canonical Brain rules.
+    """
+    cleaned = _strip_code_and_noise(text)
+    if len(cleaned) < 12:
+        return False, "too_short"
+    alpha_count = sum(1 for ch in cleaned if ch.isalpha())
+    if alpha_count < 8 or (alpha_count / max(1, len(cleaned))) < 0.35:
+        return False, "low_alpha_ratio"
+
+    low = cleaned.lower().strip()
+    has_normative = bool(_NORMATIVE_CUE_RE.search(low))
+
+    if _EPHEMERAL_TASK_RE.search(low) and not re.search(r"\b(?:nunca|sempre|never|always)\b", low):
+        return False, "ephemeral_task"
+    if (low.endswith("?") or _QUESTION_START_RE.match(low)) and not has_normative:
+        return False, "interrogative_prompt"
+    if _CASUAL_APPROVAL_RE.match(low) and not has_normative:
+        return False, "casual_approval"
+
+    meaningful_toks = _tokenize_for_similarity(cleaned)
+    if len(meaningful_toks) < 4:
+        return False, "insufficient_signal_tokens"
+
+    src_low = (source or "chat").strip().lower()
+    if src_low in ("harvest_hook", "neural_harvest", "memory_scan", "auto") and not has_normative:
+        return False, "missing_normative_cue"
+
+    return True, "ok"
+
 
 from engram.core.utils import utc_now_iso as _utc_now_iso
 
@@ -144,15 +200,12 @@ def _jaccard_similarity(a: Set[str], b: Set[str]) -> float:
 def detect_correction_signal(text: str) -> Optional[Dict[str, Any]]:
     """
     Zero-LLM (<1ms) detector for PT-PT and EN user correction patterns.
-    Ignores fenced code blocks, overly short (<12 chars), or noisy strings.
+    Ignores fenced code blocks, questions, casual approvals, overly short (<12 chars), or noisy strings.
     """
+    ok_gate, _ = passes_rule_precision_gate(text, source="auto")
+    if not ok_gate:
+        return None
     cleaned = _strip_code_and_noise(text)
-    if len(cleaned) < 12:
-        return None
-    # Reject strings that look mostly like symbol/punctuation noise or stacktraces
-    alpha_count = sum(1 for ch in cleaned if ch.isalpha())
-    if alpha_count < 8 or (alpha_count / max(1, len(cleaned))) < 0.35:
-        return None
 
     for trigger_label, pat in _CORRECTION_PATTERNS:
         m = pat.search(cleaned)
@@ -186,6 +239,15 @@ def record_correction(
     ensure_distiller_tables(db)
     ws = str(workspace or "brain_mcp").strip().lower() or "brain_mcp"
     src = str(source or "chat").strip() or "chat"
+
+    ok_gate, reject_reason = passes_rule_precision_gate(text, source=src)
+    if not ok_gate:
+        return {
+            "ok": False,
+            "rejected": True,
+            "reason": reject_reason,
+            "error": f"Rejected by rule precision gate ({reject_reason}).",
+        }
 
     signal = detect_correction_signal(text)
     if signal:
@@ -392,16 +454,41 @@ def run_nightly_rule_distillation(
         row_id = item.get("id")
         promoted_rule_id = ""
 
+        ok_gate, _ = passes_rule_precision_gate(corr_text, source="auto")
+        if not ok_gate:
+            if not dry_run and row_id is not None:
+                with db._connect() as conn:
+                    conn.execute(
+                        "UPDATE engram_corrections SET status = 'rejected_noise', updated_at = ? WHERE id = ?;",
+                        (now_iso, int(row_id)),
+                    )
+            continue
+
         if not dry_run:
-            mem_id, _ = db.store_fact(
-                topic=f"Rule: {pk}",
-                fact=corr_text,
-                workspace=row_ws,
-                category="rule",
-                tags="auto-rule, nightly-distiller, canonical",
-                importance=10,
-                source_agent="nightly_distiller",
-            )
+            try:
+                from cognitive_v10_engine import store_temporal_fact
+
+                tf_res = store_temporal_fact(
+                    db,
+                    topic=f"Rule: {pk}",
+                    fact=corr_text,
+                    workspace=row_ws,
+                    category="rule",
+                    tags="auto-rule, nightly-distiller, canonical",
+                    importance=5,
+                    auto_supersede=True,
+                )
+                mem_id = int(tf_res.get("memory_id") or 0)
+            except Exception:
+                mem_id, _ = db.store_fact(
+                    topic=f"Rule: {pk}",
+                    fact=corr_text,
+                    workspace=row_ws,
+                    category="rule",
+                    tags="auto-rule, nightly-distiller, canonical",
+                    importance=5,
+                    source_agent="nightly_distiller",
+                )
             promoted_rule_id = str(mem_id)
             with db._connect() as conn:
                 if row_id is not None:

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#08080a" />
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="manifest" href="/manifest.json" />
-  <title>Engram v11.1 — Universal AI Memory & Swarm OS</title>
+  <title>Engram v12.0 — Universal AI Memory &amp; Swarm OS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
@@ -24,7 +24,7 @@
       <div style="display:flex; flex-direction:column; line-height:1.15; max-width:225px; overflow:hidden;">
         <div style="display:flex; align-items:center; gap:6px;">
           <span style="font-size:12.5px; font-weight:800; letter-spacing:0.01em; color:#f4f4f5; white-space:nowrap; text-transform:uppercase;">Engram</span>
-          <span class="brand-badge">OS v11.1</span>
+          <span class="brand-badge">OS v12.0</span>
         </div>
         <span style="font-size:9px; color:#71717a; font-family:var(--font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="lblTopSubConcept">Universal AI Memory &amp; Swarm OS</span>
       </div>
@@ -595,7 +595,7 @@
 
           <button class="btn" id="btnGitUpdate" onclick="triggerGitUpdate()" style="width:100%; justify-content:space-between; padding:7px 11px;">
             <span>📦 Sincronizar Git &amp; Hooks</span>
-            <span id="lblGitSha" style="font-family:var(--font-mono); font-size:10px; color:var(--text-muted);">v9.0</span>
+            <span id="lblGitSha" style="font-family:var(--font-mono); font-size:10px; color:var(--text-muted);">v12.0</span>
           </button>
         </div>
 
@@ -958,273 +958,214 @@
   </div>
 
   <!-- =========================================================================
-       03 // 3D AGENT OFFICE STUDIO (CARBON STUDIO OS v7.2 — UNOBSTRUCTED STAGE)
+       03 // ARCHITECTURAL SPATIAL 3D OFFICE STUDIO (ENGRAM v12.0 — FULL-BLEED)
        ========================================================================= -->
-  <div class="office-workspace" id="officeWorkspace">
+  <div class="office-workspace office-spatial-studio" id="officeWorkspace">
     <div class="office-stage" id="officeStageWrap">
-      <!-- Top Docked Studio Header & Camera Control Bar -->
+      <!-- Single Floating Glass Top Control Bar -->
       <div class="office-hud-top">
-        <div class="office-stat-bar">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span style="font-family:var(--font-mono); font-size:10.5px; font-weight:800; color:#10b981; letter-spacing:0.06em; padding:3px 8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:5px;">
-              03 // ARCHITECTURAL 3D COMMAND FLOOR
-            </span>
-            <div class="office-badge" title="Total de Bonecos/Agentes no Escritório 3D">
-              🏢 Frota: <strong id="offStatTotal" style="color:#fff;">0</strong>
+        <div class="office-studio-left">
+          <span class="office-studio-title">03 // OFFICE STUDIO</span>
+          <div class="office-kpi-strip">
+            <div class="office-badge" title="Total de Agentes no Floor">
+              Frota: <strong id="offStatTotal" style="color:#f8fafc;">0</strong>
             </div>
-            <div class="office-badge" style="cursor:pointer;" onclick="setOfficeRosterFilter('working')" title="Agentes sentados nas secretárias 3D a programar/executar ferramentas">
+            <div class="office-badge" style="cursor:pointer;" onclick="setOfficeRosterFilter('working'); toggleOfficeInspectorDrawer(true);" title="Agentes atualmente em execução">
               <span class="pulse-dot"></span>
-              💻 Ativos: <strong id="offStatWorking" style="color:#10b981;">0</strong>
+              Ativos: <strong id="offStatWorking" style="color:#34d399;">0</strong>
             </div>
-            <div class="office-badge" style="cursor:pointer; border-color:rgba(16,185,129,0.35);" onclick="switchMainView('tasks')" title="Abrir Página Dedicada 07 Tasks &amp; DOTS DAG Studio">
-              📋 Tasks Studio: <strong id="offStatTasks" style="color:#6ee7b7;">0</strong>
+            <div class="office-badge office-kpi-secondary" style="cursor:pointer;" onclick="setOfficeRosterFilter('paused'); toggleOfficeInspectorDrawer(true);" title="Agentes em standby/lounge">
+              Standby: <strong id="offStatPaused" style="color:#fbbf24;">0</strong>
             </div>
-            <div class="office-badge" style="cursor:pointer;" onclick="setOfficeRosterFilter('paused')" title="Agentes em pausa no Lounge / Máquina de Café / Sofá">
-              ☕ Lounge: <strong id="offStatPaused" style="color:#f59e0b;">0</strong>
+            <div class="office-badge office-kpi-secondary" title="Sessões e subagentes reais detetados">
+              Sessões: <strong id="offStatConvs" style="color:#38bdf8;">0</strong>
             </div>
-            <div class="office-badge" title="Conversas reais e Subagentes detetados em ~/.gemini/antigravity/brain">
-              💬 Sessões: <strong id="offStatConvs" style="color:#06b6d4;">0</strong>
+            <div class="office-badge office-kpi-secondary" style="cursor:pointer;" onclick="switchMainView('tasks')" title="Abrir Página 07 Tasks &amp; DOTS DAG">
+              Tasks: <strong id="offStatTasks" style="color:#6ee7b7;">0</strong>
+            </div>
+            <div class="office-badge" title="FPS real medido do motor espacial 3D">
+              <strong id="offStatFps" style="color:#cbd5e1;">-- FPS</strong>
+            </div>
+            <div class="office-badge" id="offStatCullBadge" style="cursor:pointer;" onclick="toggleOfficeFrustumCulling()" title="Frustum Culling 3D (clique para alternar)">
+              <strong id="offStatCulled" style="color:#38bdf8;">0/0 Vis</strong>
+              <span id="offStatCullSaved" style="font-size:9px; color:#34d399; margin-left:2px;"></span>
             </div>
           </div>
 
-          <div style="display:flex; align-items:center; gap:6px;">
-            <div class="office-badge" title="Performance de renderização isométrica 3D em tempo real">
-              🎞️ <strong id="offStatFps" style="color:#e4e4e7;">60 FPS</strong>
-            </div>
-            <div class="office-badge" id="offStatCullBadge" style="cursor:pointer; border-color:rgba(6,182,212,0.35);" onclick="toggleOfficeFrustumCulling()" title="Frustum Culling 3D Ativo: Descarta agentes e objetos 3D fora da área de visão ativa para reduzir a carga na CPU. Clique para alternar ON/OFF.">
-              👁️ <strong id="offStatCulled" style="color:#06b6d4;">8/8 Vis</strong>
-              <span id="offStatCullSaved" style="font-size:9.5px; color:#10b981; margin-left:3px;">(0 culled)</span>
-            </div>
+          <div class="office-zone-tabs" role="group" aria-label="Zonas do Office 3D">
+            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('overview')">Geral</button>
+            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('command')">Core</button>
+            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('swarm_wing')">Engenharia</button>
+            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('desks')">Sessões</button>
+            <button type="button" class="office-zone-tab" onclick="setOfficeCameraPreset('lounge')">Lounge</button>
           </div>
         </div>
 
-        <div class="office-cam-bar">
-          <button class="office-btn primary" id="btnOfficeFollow" onclick="toggleOfficeFollowMode()" aria-pressed="true" title="Modo Follow: A câmara 3D acompanha e mantém o agente selecionado no centro do ecrã enquanto caminha">
-            🎯 Follow: ON
+        <div class="office-studio-right">
+          <button class="office-btn" id="btnOfficeFollow" onclick="toggleOfficeFollowMode()" aria-pressed="false" title="Acompanhar agente selecionado com a câmara">
+            🎯 Follow
           </button>
-          <button class="office-btn primary" id="btnOfficeFloorWing" onclick="cycleOfficeFloorWing()" title="Alternar Piso/Ala 3D entre Ala A (Workers 01-24), Ala B (Workers 25-48) e Frota Completa 48 Agentes 3D">
-            🏢 Ala A (01-24)
+          <button class="office-btn" id="btnOfficeFloorWing" onclick="cycleOfficeFloorWing()" title="Alternar Ala 3D (Ala A / Ala B / Frota 48)">
+            Ala A
           </button>
-          <button class="office-btn" onclick="setOfficeCameraPreset('overview')" title="Visão isométrica 3D de todas as 6 zonas do escritório">
-            🎥 Geral
+          <button type="button" class="office-btn" id="btnToggleOfficeAdv" onclick="toggleStudioAdvDrawer('officeAdvCamDrawer', this)" title="Opções 3D, Heatmap, Radar e Controlos da Equipa">
+            Opções ▾
           </button>
-          <button class="office-btn" onclick="setOfficeCameraPreset('command')" title="Zona 3: Ponte de Comando Argon, Scout &amp; Heatmap">
-            👑 Comando
+          <button type="button" class="office-btn primary" id="btnToggleOfficeInspector" onclick="toggleOfficeInspectorDrawer()" aria-pressed="false" title="Abrir/Fechar Painel Inspetor &amp; Roster">
+            Inspetor
           </button>
-          <button class="office-btn" onclick="setOfficeCameraPreset('swarm_wing')" title="Zona 4: Ala de Engenharia Swarm (UI, API, QA, DOCS)">
-            ⚡ Engenharia
-          </button>
-          <button class="office-btn" onclick="setOfficeCameraPreset('desks')" title="Zona 5: Ala de Conversas &amp; Subagentes Ativos">
-            💬 Conversas
-          </button>
-          <button class="office-btn" onclick="setOfficeCameraPreset('lounge')" title="Zona 6: Zona de Pausa, Sofás, Arcade e Café Espresso">
-            ☕ Lounge
-          </button>
-          <button class="office-btn" onclick="setOfficeCameraPreset('mcp_room')" title="Zona 2: Sala de Servidores MCP 3D">
-            🖥️ MCP
-          </button>
-          <button class="office-btn primary" onclick="triggerSwarmFromOffice()" title="Lança Swarm Run de 24 Lanes em paralelo a partir do Escritório 3D">
-            ⚡ Swarm Run
-          </button>
-          <button class="office-btn emerald" onclick="switchMainView('tasks')" title="Ir para a Página Dedicada 07 Tasks &amp; DOTS DAG">
-            📋 Abrir Tasks ➔
-          </button>
-          <button type="button" class="office-btn" id="btnToggleOfficeAdv" onclick="toggleStudioAdvDrawer('officeAdvCamDrawer', this)" title="Mostrar/Ocultar Controlos 3D, FX Holográficos, Som e Simulação de Equipa">
-            🎛️ Opções 3D &amp; Equipa ▾
-          </button>
+
           <div class="studio-adv-drawer" id="officeAdvCamDrawer">
-            <button class="office-btn primary" id="btnOfficeFrustumCull" onclick="toggleOfficeFrustumCulling()" aria-pressed="true" title="Frustum Culling 3D: Descarta cálculos de projeção, animação e draw calls de agentes fora do campo de visão ativo (reduz carga na CPU)">
-              👁️ Culling: ON
-            </button>
-            <button class="office-btn" id="btnOfficeAutoRotate" onclick="toggleOfficeAutoRotate()" title="Rodar câmara 3D automaticamente 360°">
-              🔄 Orbit 360°
-            </button>
-            <button class="office-btn primary" id="btnOfficeHeatmap" onclick="toggleOfficeHeatmap3D()" title="Mostra/Oculta Torres Holográficas 3D do Mapa de Calor sobre as Secretárias dos Agentes">
-              🔥 Heatmap 3D: ON
-            </button>
-            <button class="office-btn" id="btnPulseHoloTowers" onclick="pulseOfficeHoloTowers3D()" style="border-color:rgba(16,185,129,0.4); color:#6ee7b7;" title="Dispara um pulso holográfico de atividade de edição em todas as Torres 3D das Secretárias">
-              🗼 Pulso Torres 3D
-            </button>
-            <button class="office-btn" id="btnOfficeSound" onclick="toggleOfficeSound3D()" title="Ativa/Desativa Sintetizador WebAudio 3D (som de teclado, café espresso e portal quântico)">
-              🔇 Som 3D: OFF
-            </button>
-            <button class="office-btn" onclick="replayOfficeTimeline()" title="Time-Travel 3D: Faz replay da chegada cronológica de todos os agentes pelo Portal Quântico 3D">
-              ⏪ Replay
-            </button>
-            <button class="office-btn emerald" onclick="spawnNewOfficeConversationAgent()" title="Simula a criação de um novo agente de conversa (entra pelo Portal Quântico 3D e caminha até à secretária)">
-              ➕ Agente 3D
-            </button>
-            <button class="office-btn" onclick="triggerOfficeTeamAction('work_all')" title="Chama todos os agentes para as secretárias 3D (Modo Sprint)">
-              💻 Trabalhar
-            </button>
-            <button class="office-btn" onclick="triggerOfficeTeamAction('pause_all')" title="Envia todos os agentes para descansar no Lounge &amp; Café Espresso">
-              ☕ Pausa
-            </button>
-            <button class="office-btn" onclick="triggerOfficeTeamAction('complete_all_tasks')" title="Conclui todas as tasks ativas (48/48 PASS) e sincroniza equipa">
-              ✅ Concluir
-            </button>
-            <button class="office-btn" onclick="triggerOfficeTeamAction('clear_simulated')" title="Remove agentes simulados temporários e restaura deteção automática de transcripts">
-              🧹 Limpar
-            </button>
+            <button class="office-btn primary" id="btnOfficeFrustumCull" onclick="toggleOfficeFrustumCulling()" aria-pressed="true">👁️ Culling: ON</button>
+            <button class="office-btn" id="btnOfficeAutoRotate" onclick="toggleOfficeAutoRotate()">🔄 Orbit 360°</button>
+            <button class="office-btn primary" id="btnOfficeHeatmap" onclick="toggleOfficeHeatmap3D()">🔥 Heatmap: ON</button>
+            <button class="office-btn" id="btnPulseHoloTowers" onclick="pulseOfficeHoloTowers3D()">🗼 Pulso Torres</button>
+            <button class="office-btn" id="btnToggleOfficeRadar" onclick="toggleOfficeRadarOverlay()">📡 Radar 2D</button>
+            <button class="office-btn" id="btnOfficeSound" onclick="toggleOfficeSound3D()">🔇 Som: OFF</button>
+            <button class="office-btn" onclick="setOfficeCameraPreset('mcp_room')">🖥️ Rack MCP</button>
+            <button class="office-btn" onclick="replayOfficeTimeline()">⏪ Replay</button>
+            <button class="office-btn primary" onclick="triggerSwarmFromOffice()">⚡ Swarm Run</button>
+            <button class="office-btn emerald" onclick="spawnNewOfficeConversationAgent()">➕ Agente 3D</button>
+            <button class="office-btn" onclick="triggerOfficeTeamAction('work_all')">💻 Trabalhar</button>
+            <button class="office-btn" onclick="triggerOfficeTeamAction('pause_all')">☕ Standby</button>
+            <button class="office-btn" onclick="triggerOfficeTeamAction('complete_all_tasks')">✅ Concluir</button>
+            <button class="office-btn" onclick="triggerOfficeTeamAction('clear_simulated')">🧹 Limpar</button>
           </div>
         </div>
       </div>
 
-      <!-- Docked Quick Agent Follow Switcher Strip -->
-      <div class="office-quick-agent-dock" id="officeQuickAgentDock" title="Saltar rapidamente a câmara em Modo Follow entre agentes (Atalhos: teclas [ e ])">
-        <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:700; color:var(--text-muted); margin-right:4px; flex-shrink:0;">FOLLOW:</span>
-        <button type="button" class="quick-ag-btn" style="flex-shrink:0;" onclick="cycleOfficeFollowAgent(-1)" title="Agente Anterior (Atalho: [)">◀ [</button>
-        <div id="officeQuickAgentList" style="display:flex; align-items:center; gap:4px; flex:1 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none;"></div>
-        <button type="button" class="quick-ag-btn" style="flex-shrink:0;" onclick="cycleOfficeFollowAgent(1)" title="Agente Seguinte (Atalho: ])">] ▶</button>
-      </div>
-
-      <!-- Unobstructed 3D Viewport Canvas -->
+      <!-- Full-Bleed Architectural 3D Canvas -->
       <canvas id="office3DCanvas"></canvas>
 
-      <!-- Compact Corner Radar Minimap 2D -->
-      <div class="office-radar-wrap" id="officeRadarWrap" title="Clique num ponto luminoso do Radar Orbital para selecionar e focar esse Agente 3D">
+      <!-- Optional Toggleable Minimalist Radar 2D -->
+      <div class="office-radar-wrap" id="officeRadarWrap" title="Mapa Orbital 2D (clique num agente para focar)">
         <div class="office-radar-title">
           <span>RADAR 2D</span>
-          <span style="color:#10b981; font-family:var(--font-mono);" id="radarBlipCount">6 AG</span>
+          <span style="color:#22d3ee; font-family:var(--font-mono);" id="radarBlipCount">0 AG</span>
         </div>
         <canvas id="officeRadarCanvas" width="140" height="140" style="width:140px; height:140px; cursor:crosshair;"></canvas>
       </div>
 
       <!-- Hidden Legacy Holo Deck (kept for DOM compatibility) -->
       <div class="office-holo-deck" id="officeHoloDeck">
-        <button class="cyber-action-btn" id="btnHoloFollow" onclick="toggleOfficeFollowMode()">[7] FOLLOW AGENT: ON</button>
+        <button class="cyber-action-btn" id="btnHoloFollow" onclick="toggleOfficeFollowMode()">[7] FOLLOW AGENT: OFF</button>
         <button class="cyber-action-btn" id="btnHoloFrustumCull" onclick="toggleOfficeFrustumCulling()">[8] FRUSTUM CULL: ON</button>
       </div>
 
-      <!-- Docked Bottom Neural Directive Bar -->
-      <div class="office-neural-console">
-        <div style="display:flex; gap:8px; align-items:center;">
-          <span style="font-size:9.5px; font-weight:800; color:#10b981; letter-spacing:0.05em; white-space:nowrap;">DIRETIVA 3D</span>
-          <select id="officeBottomScopeSelect" class="studio-console-select">
-            <option value="selected_agent">🎯 Agente Selecionado</option>
-            <option value="all_fleet">🌐 Broadcast: Toda a Frota</option>
-            <option value="dept:UI">🏢 Broadcast: Dept UI</option>
-            <option value="dept:API">🏢 Broadcast: Dept API</option>
-            <option value="dept:TESTS">🏢 Broadcast: Dept TESTS</option>
-            <option value="dept:DOCS">🏢 Broadcast: Dept DOCS</option>
-          </select>
-          <span style="color:#10b981; font-weight:800; font-size:12px;">&gt;</span>
-          <input
-            type="text"
-            id="officeBottomConsoleInput"
-            value="@ARCH-01 Auditar bugs AST + correr QA 48/48 + Work-Steal rebalance"
-            style="flex:1; background:#08080b; border:1px solid var(--border); border-radius:5px; padding:4px 9px; color:#f8fafc; font-family:var(--font-mono); font-size:11.5px; font-weight:600; outline:none;"
-            onkeydown="if(event.key==='Enter') sendBottomConsoleDirective()"
-          />
-          <button class="office-btn primary" onclick="sendBottomConsoleDirective()" style="padding:4px 11px; font-size:10.5px;">Executar ➔</button>
+      <!-- Floating Bottom Centered Quick-Follow & Command Pill -->
+      <div class="office-bottom-dock">
+        <div class="office-quick-agent-dock" id="officeQuickAgentDock" title="Saltar entre agentes (atalhos [ e ])">
+          <span style="font-family:var(--font-mono); font-size:9px; font-weight:700; color:#64748b; padding:0 4px; flex-shrink:0;">AGENTES</span>
+          <button type="button" class="quick-ag-btn" style="flex-shrink:0;" onclick="cycleOfficeFollowAgent(-1)" title="Anterior ([)">◀</button>
+          <div id="officeQuickAgentList" style="display:flex; align-items:center; gap:4px; flex:1 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none;"></div>
+          <button type="button" class="quick-ag-btn" style="flex-shrink:0;" onclick="cycleOfficeFollowAgent(1)" title="Seguinte (])">▶</button>
+        </div>
+
+        <div class="office-neural-console">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="officeBottomScopeSelect" class="studio-console-select" style="background:rgba(15,23,42,0.85); border-radius:999px; padding:4px 10px;">
+              <option value="selected_agent">🎯 Agente</option>
+              <option value="all_fleet">🌐 Frota</option>
+              <option value="dept:UI">Dept UI</option>
+              <option value="dept:API">Dept API</option>
+              <option value="dept:TESTS">Dept TESTS</option>
+              <option value="dept:DOCS">Dept DOCS</option>
+            </select>
+            <input
+              type="text"
+              id="officeBottomConsoleInput"
+              value=""
+              placeholder="Enviar ordem direta ao agente ou broadcast para a frota..."
+              style="flex:1; background:transparent; border:0; padding:4px 6px; color:#f8fafc; font-family:var(--font-mono); font-size:11.5px; outline:none;"
+              onkeydown="if(event.key==='Enter') sendBottomConsoleDirective()"
+            />
+            <button class="office-btn primary" onclick="sendBottomConsoleDirective()" style="border-radius:999px; padding:5px 14px;">Executar ➔</button>
+          </div>
         </div>
       </div>
 
-      <!-- Docked Bottom Studio Status & Legend Footer -->
-      <div class="office-hud-bottom">
-        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-          <span><i class="legend-dot" style="background:#10b981;"></i><strong>WORKING:</strong> Secretária + Código 3D</span>
-          <span><i class="legend-dot" style="background:#06b6d4;"></i><strong>HOLO TOWERS:</strong> Calor AST de Ficheiros</span>
-          <span><i class="legend-dot" style="background:#f59e0b;"></i><strong>LOUNGE:</strong> Café Espresso / Pausa</span>
-          <span><i class="legend-dot" style="background:#a1a1aa;"></i><strong>GATEWAY:</strong> Portal de Subagentes</span>
-        </div>
-        <span style="font-family:var(--font-mono); font-size:9.5px; color:var(--text-dim);">CARBON STUDIO 3D ENGINE · ARRASTE PARA RODAR · SCROLL PARA ZOOM</span>
-      </div>
+      <div class="office-hud-bottom"></div>
     </div>
 
-    <!-- Right Roster, Selected Agent & Holo Tower Inspector Sidebar -->
+    <!-- Collapsible Floating Glass Inspector & Roster Drawer (Zero Fake Static Placeholders!) -->
     <aside class="office-sidebar">
       <div class="office-side-head">
         <div>
-          <div style="font-family:var(--font-mono); font-size:9.5px; color:#10b981; text-transform:uppercase; font-weight:800; letter-spacing:0.06em;">03 // COMMAND ROSTER &amp; INSPECTOR</div>
-          <div style="font-size:12.5px; font-weight:700; color:#fff;">Frota 3D &amp; Telemetria de Agente</div>
+          <div style="font-family:var(--font-mono); font-size:9px; color:#22d3ee; text-transform:uppercase; font-weight:800; letter-spacing:0.08em;">03 // INSPECTOR &amp; ROSTER</div>
+          <div style="font-size:12.5px; font-weight:700; color:#f8fafc;">Telemetria Live de Agente</div>
         </div>
         <div style="display:flex; gap:4px;">
-          <button class="office-btn emerald" onclick="switchMainView('tasks')" title="Abrir Página Dedicada de Tasks (07)">📋 Tasks</button>
-          <button class="office-btn" onclick="fetchOfficeState(true)" title="Atualizar estado agora">🔄</button>
+          <button class="office-btn" onclick="fetchOfficeState(true)" title="Atualizar agora">🔄</button>
+          <button class="office-btn" onclick="toggleOfficeInspectorDrawer(false)" title="Fechar inspetor">✕</button>
         </div>
       </div>
 
-      <!-- Selected 3D Character Card -->
+      <!-- Selected 3D Agent Card (Hydrated 100% from /api/office) -->
       <div class="office-selected-card" id="officeSelectedCard">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:10px; color:#6ee7b7; font-family:var(--font-mono); font-weight:700; text-transform:uppercase;" id="offSelDept">ARCH-01 · ARGON</span>
-          <span class="rc-badge working" id="offSelStatus">WORKING</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span style="font-size:10px; color:#38bdf8; font-family:var(--font-mono); font-weight:700; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="offSelDept">SELECIONE UM AGENTE</span>
+          <span class="rc-badge" id="offSelStatus">STANDBY</span>
         </div>
-        <div style="font-size:13px; font-weight:700; color:#fff;" id="offSelName">ARCH-01 • Principal Architect</div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
-          <div style="font-size:9.5px; color:#10b981; font-family:var(--font-mono); background:#0b0b0f; padding:3px 6px; border-radius:4px; border:1px solid var(--border);">PHEROMONE: 99%</div>
-          <div style="font-size:9.5px; color:var(--text-muted); font-family:var(--font-mono); background:#0b0b0f; padding:3px 6px; border-radius:4px; border:1px solid var(--border); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="offSelRole">Gemini 4 Argon</div>
+        <div style="font-size:13px; font-weight:700; color:#fff;" id="offSelName">Nenhum agente selecionado</div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <div style="flex:1; font-size:9.5px; color:var(--text-muted); font-family:var(--font-mono); background:#0b0e17; padding:4px 7px; border-radius:5px; border:1px solid var(--border); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="offSelRole">Clique num agente no floor 3D</div>
         </div>
-        <div style="font-size:10.5px; color:var(--text-secondary); background:#09090c; padding:6px 8px; border:1px solid var(--border); border-radius:5px; font-family:var(--font-mono); max-height:54px; overflow-y:auto;" id="offSelTask">
-          Selecione qualquer agente no escritório 3D ou no Radar para seguir a câmara ou enviar ordens ao backend.
+        <div style="font-size:10.5px; color:var(--text-secondary); background:#080b12; padding:7px 9px; border:1px solid var(--border); border-radius:6px; font-family:var(--font-mono); line-height:1.4; max-height:76px; overflow-y:auto; word-break:break-word;" id="offSelTask">
+          Clique num agente ou secretária no plano 3D para inspecionar telemetria real, ficheiro AST e enviar ordens.
         </div>
 
-        <!-- Chat / Comando Direto ao Boneco 3D -->
         <div style="display:flex; flex-direction:column; gap:5px; margin-top:2px; padding-top:6px; border-top:1px solid var(--border);">
           <div style="display:flex; gap:5px;">
             <input
               type="text"
               id="offDirectCmdInput"
-              placeholder="Ordem direta ao agente selecionado..."
-              style="flex:1; background:#08080b; border:1px solid var(--border); border-radius:5px; padding:4px 8px; color:#fff; font-size:10.5px; font-family:var(--font-mono); outline:none;"
+              placeholder="Ordem direta ao agente..."
+              style="flex:1; background:#080b12; border:1px solid var(--border); border-radius:6px; padding:5px 8px; color:#fff; font-size:10.5px; font-family:var(--font-mono); outline:none;"
               onkeydown="if(event.key==='Enter') sendDirectOrderToAgent()"
             />
-            <button class="office-btn primary" onclick="sendDirectOrderToAgent()" title="Envia a instrução ao boneco 3D">
-              Enviar
-            </button>
+            <button class="office-btn primary" onclick="sendDirectOrderToAgent()">Enviar</button>
           </div>
           <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px;">
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Auditar bugs e otimizar performance')" title="Audita sintaxe AST Python + JS + FTS5">Bugs</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Atualizar [SCOUT_SHARED_MAP] e rotas AST')" title="Executa Scan AST completo da codebase">AST</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Validar 48/48 testes automáticos')" title="Executa Suite QA 48/48 e valida tasks">QA 48</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Correr doctor e fundir duplicados')" title="Executa Memory Doctor FTS5">Doctor</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Analisar quota lean e tokens MCP')" title="Calcula consumo de tokens MCP e poupança Scout">Quota</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Analisar heatmap e ficheiros críticos')" title="Lista os top ficheiros mais quentes do Heatmap">Heat</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Verificar git status e último commit')" title="Inspeciona estado Git real do repositório">Git</button>
-            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="triggerSwarmAction('work_steal')" title="Ruflo Work-Stealing Rebalance">Steal</button>
+            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Auditar bugs e otimizar performance')">Bugs</button>
+            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Atualizar [SCOUT_SHARED_MAP] e rotas AST')">AST</button>
+            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Correr doctor e fundir duplicados')">Doctor</button>
+            <button class="office-btn" style="font-size:9.5px; padding:3.5px 3px; justify-content:center;" onclick="quickOrderAgent('Verificar git status e último commit')">Git</button>
           </div>
         </div>
 
         <div style="display:flex; gap:5px; margin-top:2px; flex-wrap:wrap;">
-          <button class="office-btn" style="flex:1; min-width:100px; justify-content:center;" id="btnOffToggleState" onclick="toggleSelectedOfficeAgent()">
-            ☕ Alternar
-          </button>
-          <button class="office-btn primary" id="btnOffFollowAgent" onclick="toggleOfficeFollowMode()" aria-pressed="true" title="Ativar/Desativar Modo Follow">
-            🎯 Follow: ON
-          </button>
-          <button class="office-btn" onclick="focusCameraOnSelectedAgent()" title="Centrar câmara 3D neste boneco">
-            🎯 Focar
-          </button>
+          <button class="office-btn" style="flex:1; justify-content:center;" id="btnOffToggleState" onclick="toggleSelectedOfficeAgent()">Alternar Estado</button>
+          <button class="office-btn" id="btnOffFollowAgent" onclick="toggleOfficeFollowMode()" aria-pressed="false">🎯 Follow</button>
+          <button class="office-btn" onclick="focusCameraOnSelectedAgent()">Focar</button>
         </div>
       </div>
 
-      <!-- Docked Holographic Desk Heatmap Tower Inspector -->
-      <div class="office-holo-tower-inspector" id="officeHoloTowerInspector" role="region" aria-label="Inspetor de Torre Holográfica 3D do Mapa de Calor">
+      <!-- Docked Holographic Desk Heatmap Tower Inspector (Hydrated 100% from real heatmap) -->
+      <div class="office-holo-tower-inspector" id="officeHoloTowerInspector" role="region" aria-label="Inspetor de Torre de Calor AST">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-          <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:800; color:#10b981; letter-spacing:0.05em; text-transform:uppercase;" id="holoInspDeskAgent">🗼 TORRE HOLO #01 · ARCH-01</span>
+          <span style="font-family:var(--font-mono); font-size:9.5px; font-weight:800; color:#22d3ee; letter-spacing:0.05em; text-transform:uppercase;" id="holoInspDeskAgent">🗼 ESTAÇÃO AST</span>
           <div style="display:flex; align-items:center; gap:4px;">
-            <button type="button" class="blade-toggle-btn" onclick="cycleOfficeHoloTower(-1)" title="Torre Holográfica Anterior">◀</button>
-            <button type="button" class="blade-toggle-btn" onclick="cycleOfficeHoloTower(1)" title="Seguinte Torre Holográfica">▶</button>
+            <button type="button" class="blade-toggle-btn" onclick="cycleOfficeHoloTower(-1)" title="Anterior">◀</button>
+            <button type="button" class="blade-toggle-btn" onclick="cycleOfficeHoloTower(1)" title="Seguinte">▶</button>
           </div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
-          <div style="font-family:var(--font-mono); font-size:11.5px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="holoInspFileName">swarm_engine.py</div>
-          <span class="rc-badge working" id="holoInspHeatBadge" style="font-size:9px;">🔥 92% HOT</span>
+          <div style="font-family:var(--font-mono); font-size:11.5px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="holoInspFileName">--</div>
+          <span class="rc-badge" id="holoInspHeatBadge" style="font-size:9px;">--</span>
         </div>
         <div class="holo-tower-heat-track">
-          <div class="holo-tower-heat-fill" id="holoInspHeatBar" style="width:92%;"></div>
+          <div class="holo-tower-heat-fill" id="holoInspHeatBar" style="width:0%;"></div>
         </div>
         <div style="display:flex; justify-content:space-between; font-size:9.5px; color:var(--text-muted); font-family:var(--font-mono);" id="holoInspStats">
-          <span>✏️ <strong style="color:#fff;" id="holoInspEdits">8</strong> edits</span>
-          <span>📏 <strong style="color:#cbd5e1;" id="holoInspLines">3267</strong>L</span>
-          <span>⚡ Ativ: <strong class="text-emerald" id="holoInspIntensity">95%</strong></span>
+          <span>✏️ <strong style="color:#fff;" id="holoInspEdits">0</strong> edits</span>
+          <span>📏 <strong style="color:#cbd5e1;" id="holoInspLines">0</strong>L</span>
+          <span>⚡ <strong class="text-emerald" id="holoInspIntensity">0%</strong></span>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:4px;" id="holoInspSymbols"></div>
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; margin-top:2px;">
-          <button type="button" class="office-btn office-btn-micro" onclick="inspectSelectedHoloTowerAst()" title="Abrir Explorador AST &amp; Blast Radius para este ficheiro">🔎 AST</button>
-          <button type="button" class="office-btn office-btn-micro" onclick="boostSelectedHoloTowerActivity()" title="Simular rajada de edições de código na Torre Holográfica 3D">⚡ Pulso</button>
-          <button type="button" class="office-btn office-btn-micro" onclick="auditSelectedHoloTowerFile()" title="Executar File-Save AST &amp; Impact Audit neste ficheiro">🛡️ Audit</button>
+          <button type="button" class="office-btn office-btn-micro" onclick="inspectSelectedHoloTowerAst()">🔎 AST</button>
+          <button type="button" class="office-btn office-btn-micro" onclick="boostSelectedHoloTowerActivity()">⚡ Pulso</button>
+          <button type="button" class="office-btn office-btn-micro" onclick="auditSelectedHoloTowerFile()">🛡️ Audit</button>
         </div>
       </div>
 
@@ -1232,18 +1173,18 @@
       <div id="officeActiveTaskBanner" onclick="switchMainView('tasks')" style="display:none; margin:0 12px 8px; padding:7px 10px; border-radius:6px; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.35); cursor:pointer; align-items:center; justify-content:space-between; gap:8px;">
         <div style="display:flex; align-items:center; gap:7px; overflow:hidden;">
           <span class="pulse-dot" style="background:#10b981; flex-shrink:0;"></span>
-          <span style="font-size:10.5px; font-weight:600; color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="officeBannerTaskText">Tasks em execução...</span>
+          <span style="font-size:10.5px; font-weight:600; color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="officeBannerTaskText">Sem tasks ativas</span>
         </div>
-        <span style="font-size:9.5px; font-family:var(--font-mono); color:#fff; background:rgba(16,185,129,0.25); padding:2px 6px; border-radius:4px; flex-shrink:0;">Página Tasks →</span>
+        <span style="font-size:9.5px; font-family:var(--font-mono); color:#fff; background:rgba(16,185,129,0.25); padding:2px 6px; border-radius:4px; flex-shrink:0;">Tasks →</span>
       </div>
 
       <!-- Roster & Tasks Filter Tabs -->
       <div class="roster-filter-bar">
         <button class="roster-filter-pill active" id="rfBtn_all" onclick="setOfficeRosterFilter('all')">Todos</button>
-        <button class="roster-filter-pill" id="rfBtn_tasks" onclick="setOfficeRosterFilter('tasks')">📋 Tasks (<span id="rfTasksCount">0</span>)</button>
-        <button class="roster-filter-pill" id="rfBtn_working" onclick="setOfficeRosterFilter('working')">⚡ Ativos</button>
-        <button class="roster-filter-pill" id="rfBtn_paused" onclick="setOfficeRosterFilter('paused')">☕ Pausa</button>
-        <button class="roster-filter-pill" id="rfBtn_mcp" onclick="setOfficeRosterFilter('mcp')">🖥️ MCPs</button>
+        <button class="roster-filter-pill" id="rfBtn_tasks" onclick="setOfficeRosterFilter('tasks')">Tasks (<span id="rfTasksCount">0</span>)</button>
+        <button class="roster-filter-pill" id="rfBtn_working" onclick="setOfficeRosterFilter('working')">Ativos</button>
+        <button class="roster-filter-pill" id="rfBtn_paused" onclick="setOfficeRosterFilter('paused')">Standby</button>
+        <button class="roster-filter-pill" id="rfBtn_mcp" onclick="setOfficeRosterFilter('mcp')">MCPs</button>
       </div>
 
       <!-- Live Roster -->
@@ -1271,8 +1212,8 @@
         <div style="display:flex; align-items:center; gap:6px; background:#0d0d12; border:1px solid var(--border-strong); border-radius:7px; padding:4px 10px;">
           <span style="font-size:11px; color:#94a3b8;">Projeto em Foco:</span>
           <select id="slPageWorkspaceSelect" class="select-sm" style="min-width:165px; font-weight:700; color:#f8fafc;" onchange="onSelfLearnWorkspaceChange(this.value)">
-            <option value="brain_mcp" selected>🟢 brain_mcp (IQ 99.8%)</option>
-            <option value="global">🟢 global (IQ 94.0%)</option>
+            <option value="brain_mcp" selected>🟢 brain_mcp</option>
+            <option value="global">🟢 global</option>
           </select>
         </div>
         <button class="btn" id="slPageToggleBtn" style="background:rgba(16,185,129,0.12); border-color:rgba(16,185,129,0.38); color:#6ee7b7; font-weight:700;" onclick="toggleProjectSelfLearnUI(document.getElementById('slPageWorkspaceSelect')?.value || 'brain_mcp')">
@@ -1295,11 +1236,11 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
         <div>
           <div style="font-size:12px; font-weight:800; color:#f8fafc; display:flex; align-items:center; gap:6px;">
-            <span>🌐 CÓRTEX GLOBAL SEMPRE ATIVO — TOP-3 SABEDORIA UNIVERSAL (`🌐[GLOBAL_BRAIN|top3]`)</span>
+            <span>🌐 CÓRTEX GLOBAL SEMPRE ATIVO — TOP-3 SABEDORIA UNIVERSAL</span>
             <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; padding:1px 7px; border-radius:999px; font-size:9.5px; font-family:var(--font-mono);">MODO GLOBAL TOTAL ATIVO</span>
           </div>
           <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">
-            Injetado automaticamente em 100% dos turnos a partir de todos os projetos (`Self-Learn`), `Auto-Bugfix`, histórico de conversas (`transcripts.jsonl`) e `Vault .md` (com sanitização anti-confusão de ficheiros estrangeiros).
+            Injetado automaticamente em 100% dos turnos a partir de todos os projetos (Self-Learn, Auto-Bugfix, histórico de conversas e Vault .md, com sanitização anti-confusão de ficheiros estrangeiros).
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1334,7 +1275,7 @@
           ESTÁGIO 3: 🔗 Forja Sináptica Hebbiana (+<span id="slStage3Synapses">0</span> co_learned)
         </span>
         <span style="background:rgba(11,11,14,0.88); border:1px solid rgba(16,185,129,0.5); color:#6ee7b7; padding:3px 9px; border-radius:6px; font-size:10px; font-family:var(--font-mono); font-weight:700;">
-          ESTÁGIO 4: 🧬 Meta-Regras (<span id="slStage4Rules">0</span>) &amp; IQ <span id="slStage4Iq">99.8%</span>
+          ESTÁGIO 4: 🧬 Meta-Regras (<span id="slStage4Rules">0</span>) &amp; Maturidade <span id="slStage4Iq">--</span>
         </span>
       </div>
       <div id="slCanvasLastPulseBanner" style="position:absolute; bottom:10px; left:14px; right:14px; display:flex; justify-content:space-between; align-items:center; pointer-events:none; font-family:var(--font-mono); font-size:10.5px; color:#cbd5e1; background:rgba(11,11,14,0.88); border:1px solid var(--border-strong); padding:5px 10px; border-radius:7px;">
@@ -1348,7 +1289,7 @@
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
         <div>
           <div style="font-size:12px; font-weight:800; color:#f8fafc;">🛰️ RADAR DE PROJETOS — ONDE O SELF-LEARN &amp; SENTINEL ESTÃO ATIVOS</div>
-          <div style="font-size:10.5px; color:var(--text-muted);">Escolha em que projetos a task em background (`1 task running`) deve aprender sozinha e injetar `🧬[SELF_LEARN]`</div>
+          <div style="font-size:10.5px; color:var(--text-muted);">Escolha em que projetos o Sentinel em background (0 tokens/h) deve aprender automaticamente e injetar regras destiladas.</div>
         </div>
         <div id="slProjectsSummaryCounter" style="font-size:11px; font-family:var(--font-mono); color:#6ee7b7; font-weight:700;">1 Projeto Ativo em Background</div>
       </div>
@@ -1359,7 +1300,7 @@
     <div style="display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:12px; width:100%; min-width:0; min-height:200px;">
       <div class="studio-section-card" style="display:flex; flex-direction:column; min-width:0; overflow:hidden;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
-          <div style="font-size:12px; font-weight:800; color:#f8fafc;">🧬 META-REGRAS APRENDIDAS PELO BRAIN (`learned_rule` + Playbook)</div>
+          <div style="font-size:12px; font-weight:800; color:#f8fafc;">🧬 META-REGRAS APRENDIDAS PELO BRAIN (Playbook Canónico)</div>
           <button class="quick-ag-btn" style="border-color:var(--border-strong); color:#7dd3fc;" onclick="switchMainView('promptforge')">✨ Usar no Prompt Forge →</button>
         </div>
         <div id="slPageRulesList" style="display:flex; flex-direction:column; gap:7px; overflow-y:auto; overflow-x:hidden; max-height:220px; font-size:11px; font-family:var(--font-mono); min-width:0;"></div>
@@ -1406,7 +1347,7 @@
             <div style="min-width:0;">
               <label style="display:block; font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:4px;">📂 1. Projeto Alvo (Workspace)</label>
               <select id="pfWorkspaceSelect" class="select-sm" style="width:100%; height:34px; font-weight:700;" onchange="onPromptForgeWorkspaceChange(this.value)">
-                <option value="brain_mcp" selected>📂 brain_mcp (🧬 Self-Learn ON · IQ 99.8%)</option>
+                <option value="brain_mcp" selected>📂 brain_mcp (Self-Learn)</option>
                 <option value="global">📂 global (🧬 Self-Learn ON · IQ 94.0%)</option>
               </select>
             </div>
@@ -2105,7 +2046,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         </div>
         <div>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <span class="studio-hero-title">08 // LOCAL NEURAL CORTEX STUDIO · ENGRAM v11.0</span>
+            <span class="studio-hero-title">08 // LOCAL NEURAL CORTEX STUDIO · ENGRAM v12.0</span>
             <span class="rc-badge working" id="neuralPageStatusPill" style="border-color:rgba(255,106,0,0.45); color:#ffb020; background:rgba(255,106,0,0.12);">● ONNX 384-D + SQLITE-VEC + MLP</span>
           </div>
           <div class="studio-hero-sub">
@@ -2136,7 +2077,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
     <div id="neuralPageLayersGrid" style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px;">
       <div class="studio-card" style="padding:10px 12px; border-color:rgba(255,106,0,0.28); min-width:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-family:var(--font-mono); font-size:9.5px; color:#ff8c1a; font-weight:800; margin-bottom:5px;">
-          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">L1 · BI-ENCODER + SQLITE-VEC</span>
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">L1 · BI-ENCODER SIMD</span>
           <span id="npL1Badge" style="color:#34d399; white-space:nowrap; flex-shrink:0;">LIVE</span>
         </div>
         <div id="npL1Value" style="font-family:var(--font-mono); font-size:clamp(13.5px, 1.15vw, 17px); font-weight:800; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
@@ -2145,7 +2086,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
 
       <div class="studio-card" style="padding:10px 12px; border-color:rgba(56,189,248,0.28); min-width:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-family:var(--font-mono); font-size:9.5px; color:#38bdf8; font-weight:800; margin-bottom:5px;">
-          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">L2 · CROSS-ENCODER RERANKER</span>
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">L2 · CROSS-ENCODER</span>
           <span id="npL2Badge" style="color:#38bdf8; white-space:nowrap; flex-shrink:0;">ONNX</span>
         </div>
         <div id="npL2Value" style="font-family:var(--font-mono); font-size:clamp(13.5px, 1.15vw, 17px); font-weight:800; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
@@ -2154,7 +2095,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
 
       <div class="studio-card" style="padding:10px 12px; border-color:rgba(16,185,129,0.32); min-width:0;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-family:var(--font-mono); font-size:9.5px; color:#10b981; font-weight:800; margin-bottom:5px;">
-          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">L3 · PERSONAL ONLINE MLP</span>
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">L3 · PERSONAL MLP</span>
           <span id="npL3Badge" style="color:#6ee7b7; white-space:nowrap; flex-shrink:0;">625 PARAMS</span>
         </div>
         <div id="npL3Value" style="font-family:var(--font-mono); font-size:clamp(13.5px, 1.15vw, 17px); font-weight:800; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">--</div>
@@ -2254,14 +2195,14 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
           <span style="font-family:var(--font-mono); font-size:10.5px; font-weight:800; color:#c084fc; letter-spacing:0.05em;">
             🕸️ HIPPORAG 2-HOP &amp; ⏳ TIME-TRAVEL BI-TEMPORAL
           </span>
-          <span id="neuralPageCogMeta" style="font-family:var(--font-mono); font-size:9px; color:#94a3b8;">v10.0 + v11.0</span>
+          <span id="neuralPageCogMeta" style="font-family:var(--font-mono); font-size:9px; color:#94a3b8;">Engram v12.0</span>
         </div>
 
-        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-          <input type="text" id="neuralPageCogQueryInput" class="studio-console-select" style="flex:1; min-width:140px; text-align:left; padding:6px 8px;" placeholder="Query HippoRAG ou evolução temporal..." onkeydown="if(event.key==='Enter'){event.preventDefault();runNeuralPageHippoUI();}" />
-          <input type="text" id="neuralPageAsOfInput" class="studio-console-select" style="width:138px; padding:6px 7px;" placeholder="as_of YYYY-MM-DD" title="Data histórica opcional (vazio = agora)" />
-          <button type="button" class="btn" onclick="runNeuralPageHippoUI()" style="border-color:rgba(16,185,129,0.4); color:#6ee7b7;">🕸️ 2-Hop</button>
-          <button type="button" class="btn" onclick="runNeuralPageTemporalUI()" style="border-color:rgba(168,85,247,0.4); color:#e9d5ff;">⏳ As-Of</button>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:nowrap;">
+          <input type="text" id="neuralPageCogQueryInput" class="studio-console-select" style="flex:1; min-width:110px; text-align:left; padding:6px 8px;" placeholder="Query HippoRAG ou evolução temporal..." onkeydown="if(event.key==='Enter'){event.preventDefault();runNeuralPageHippoUI();}" />
+          <input type="text" id="neuralPageAsOfInput" class="studio-console-select" style="width:124px; padding:6px 7px; flex-shrink:0;" placeholder="as_of YYYY-MM-DD" title="Data histórica opcional (vazio = agora)" />
+          <button type="button" class="btn" onclick="runNeuralPageHippoUI()" style="border-color:rgba(16,185,129,0.4); color:#6ee7b7; white-space:nowrap; flex-shrink:0;">🕸️ 2-Hop</button>
+          <button type="button" class="btn" onclick="runNeuralPageTemporalUI()" style="border-color:rgba(168,85,247,0.4); color:#e9d5ff; white-space:nowrap; flex-shrink:0;">⏳ As-Of</button>
         </div>
 
         <details style="background:#08090d; border:1px solid var(--border); border-radius:6px; padding:5px 8px; font-family:var(--font-mono); font-size:9.5px;">
@@ -2298,16 +2239,16 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         🧠 <strong id="statMemories">0</strong> memórias · <strong id="statLinks">0</strong> sinapses
       </div>
       <button type="button" class="metric-pill" id="btnTokenDietHud" onclick="openInspectorModal()" style="cursor:pointer; color:#6ee7b7;" title="5 Otimizações de Poupança de Tokens Ativas: Session Delta (-64%), TOON Telegráfico (-31%), Corte Top-K, Pointers AST :Lstart-end e Modo Micro-Prompt (<90 tok). Clique para inspecionar e simular!">
-        ⚡ <strong id="statTokenDietBadge">-64% Tokens</strong> · <span style="font-size:9.5px; color:#a7f3d0;">TOON+Delta</span>
+        ⚡ <strong id="statTokenDietBadge">Delta Cache</strong> · <span style="font-size:9.5px; color:#a7f3d0;">TOON+Static</span>
       </button>
       <button type="button" class="metric-pill" id="topRuntimeModelPill" onclick="openInspectorModal(); setTimeout(() => { document.getElementById('multiPlatformRuntimePanel')?.scrollIntoView({behavior:'smooth'}); }, 200);" style="cursor:pointer; color:#a5b4fc; border-color:rgba(129,140,248,0.38); background:rgba(99,102,241,0.10);" title="Runtime detetado automaticamente (Plataforma · Modelo Cloud/Local · SO). Clique para abrir o painel Multi-Platform &amp; Local LLM Bridge.">
         🚀 <strong id="topRuntimeModelTxt">Runtime: A detetar...</strong>
       </button>
       <button type="button" class="metric-pill" id="btnSelfLearnTopBadge" onclick="switchMainView('selflearn')" style="cursor:pointer; color:#e9d5ff;" title="Auto-Aprendizagem Recursiva & Sentinel Proativo por Projeto (Self-Learn v4.9 · '1 task running'). Clique para abrir a página gráfica do Self-Learn!">
-        🧬 <strong id="topSelfLearnBadgeTxt">Self-Learn ON · IQ 94.2%</strong>
+        🧬 <strong id="topSelfLearnBadgeTxt">Self-Learn · a carregar...</strong>
       </button>
       <button type="button" class="metric-pill" id="topQuota5hRadarPill" onclick="refreshQuota5hRadarUI(true)" style="cursor:pointer; color:#bae6fd;" title="Radar de Quota 5h & Burn Rate em tempo real (analisa transcripts.jsonl ativos nas últimas 5h + poupança Brain). Clique para atualizar!">
-        ⏱️ <strong id="topQuota5hTxt">Quota 5h: 12% · Reset 4h15m</strong>
+        ⏱️ <strong id="topQuota5hTxt">Quota 5h: --</strong>
       </button>
       <div class="metric-pill" style="display:none;"><strong id="statSaved">+0 tok</strong><strong id="statWindow5h">Reset 5h</strong></div>
     </div>
@@ -3395,7 +3336,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
           <!-- Coluna Direita: Playbook de Meta-Regras Aprendidas & Eventos de Evolução -->
           <div style="background:#0b0b0e; border:1px solid var(--border); border-radius:8px; padding:10px;">
             <div style="font-size:10.5px; font-weight:700; color:#e2e8f0; margin-bottom:6px;">
-              📜 PLAYBOOK DE META-REGRAS APRENDIDAS PELO BRAIN (`🧬[SELF_LEARN]`)
+              📜 PLAYBOOK DE META-REGRAS APRENDIDAS PELO BRAIN
             </div>
             <div id="orbitSelfLearnPlaybookList" style="display:flex; flex-direction:column; gap:5px; max-height:145px; overflow-y:auto; font-size:10.5px; font-family:var(--font-mono);"></div>
           </div>
@@ -7308,9 +7249,9 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         if (activeMainView === 'swarm') {
           subConceptEl.textContent = 'Swarm 24x · Scout AST';
         } else if (activeMainView === 'office') {
-          subConceptEl.textContent = '3D Command Studio · 60 FPS';
+          subConceptEl.textContent = 'Architectural 3D Office Studio';
         } else if (activeMainView === 'selflearn') {
-          subConceptEl.textContent = 'Self-Learn Pipeline · Brain IQ';
+          subConceptEl.textContent = 'Self-Learn Pipeline · Maturidade';
         } else if (activeMainView === 'promptforge') {
           subConceptEl.textContent = 'Prompt Forge · Antigravity Architect';
         } else if (activeMainView === 'vault') {
@@ -7318,7 +7259,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         } else if (activeMainView === 'tasks') {
           subConceptEl.textContent = 'Tasks & DOTS DAG · Kanban 4x';
         } else if (activeMainView === 'neural') {
-          subConceptEl.textContent = 'Neural Cortex v11 · ONNX + MLP';
+          subConceptEl.textContent = 'Neural Cortex v12 · ONNX + MLP';
         } else {
           subConceptEl.textContent = 'Neural Cortex · JEV-S1';
         }
@@ -14641,9 +14582,9 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         const cy = H * 0.52;
         const stations = [
           { x: W * 0.13, y: cy, r: 34, color: '#38bdf8', glow: 'rgba(56,189,248,0.28)', icon: '📥', title: 'RAW MEMORIES', sub: `${sl.workspace || 'brain_mcp'}` },
-          { x: W * 0.37, y: cy, r: 36, color: '#a855f7', glow: 'rgba(168,85,247,0.32)', icon: '⚗️', title: 'AST CLUSTER', sub: '32-D Vectors' },
-          { x: W * 0.62, y: cy, r: 36, color: '#f59e0b', glow: 'rgba(245,158,11,0.28)', icon: '🔗', title: 'HEBBIAN FORGE', sub: `+${sl.synapses_reinforced || 46} Synapses` },
-          { x: W * 0.86, y: cy, r: 44, color: '#10b981', glow: 'rgba(16,185,129,0.36)', icon: '🧬', title: `IQ ${iqVal}%`, sub: `${sl.rules_distilled || 17} Meta-Rules` }
+          { x: W * 0.37, y: cy, r: 36, color: '#a855f7', glow: 'rgba(168,85,247,0.32)', icon: '⚗️', title: 'EMBEDDINGS', sub: '384-D ONNX' },
+          { x: W * 0.62, y: cy, r: 38, color: '#f59e0b', glow: 'rgba(245,158,11,0.28)', icon: '🔗', title: 'HEBBIAN', sub: `${sl.synapses_reinforced ?? 0} Synapses` },
+          { x: W * 0.86, y: cy, r: 44, color: '#10b981', glow: 'rgba(16,185,129,0.36)', icon: '🧬', title: `MAT ${iqVal}%`, sub: `${sl.rules_distilled ?? 0} Rules` }
         ];
 
         // Draw multi-lane synaptic conduits between stations
@@ -17186,421 +17127,8 @@ ${rulesSection}`;
       if (brainViewStyle === 'tactical') resizeTacticalCanvas();
     });
 
-    function buildTactical3DScene() {
-      const rawNodes = (graphData && Array.isArray(graphData.nodes)) ? graphData.nodes : [];
-      const rawLinks = (graphData && Array.isArray(graphData.links)) ? graphData.links : [];
-
-      const memNodes = rawNodes
-        .filter(n => n.node_type === 'memory' || n.node_type === 'checkpoint')
-        .sort((a, b) => ((b.importance || 3) * 10 + (b.access_count || 0)) - ((a.importance || 3) * 10 + (a.access_count || 0)))
-        .slice(0, 460);
-
-      const clusterKeys = [];
-      const clusterSet = new Set();
-      for (const n of memNodes) {
-        const ck = String(n.category || n.workspace || 'general');
-        if (!clusterSet.has(ck)) {
-          clusterSet.add(ck);
-          clusterKeys.push(ck);
-        }
-      }
-      if (!clusterKeys.length) clusterKeys.push('architecture', 'checkpoint', 'optimization', 'infra');
-
-      const clusterDir = {};
-      tacticalClusterHubs = [];
-      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-      clusterKeys.forEach((ck, idx) => {
-        const y = 1 - ((idx + 0.5) / Math.max(1, clusterKeys.length)) * 2;
-        const rad = Math.sqrt(Math.max(0, 1 - y * y));
-        const theta = goldenAngle * idx;
-        const dx = Math.cos(theta) * rad;
-        const dz = Math.sin(theta) * rad;
-        const dy = y * 0.68;
-        const mag = Math.hypot(dx, dy, dz) || 1;
-        const dir = { x: dx / mag, y: dy / mag, z: dz / mag, color: tacticalColorForCategory(ck), key: ck };
-        clusterDir[ck] = dir;
-        // Normalized 3D unit-space hubs (crystalline domain beacons distributed cleanly around the core)
-        tacticalClusterHubs.push({
-          key: ck,
-          x: dir.x * 1.18,
-          y: dir.y * 0.62,
-          z: dir.z * 0.85,
-          color: dir.color,
-          count: 0
-        });
-      });
-
-      const hubByKey = new Map(tacticalClusterHubs.map(hb => [hb.key, hb]));
-      const idToIndex = new Map();
-      tacticalNodes3D = memNodes.map((n, idx) => {
-        const ck = String(n.category || n.workspace || 'general');
-        const dir = clusterDir[ck] || { x: 0.6, y: 0.2, z: 0.7 };
-        const hb = hubByKey.get(ck);
-        if (hb) hb.count++;
-        const h = tacticalHashStr(n.id || n.label || idx);
-        const h2 = tacticalHashStr(String(n.id || idx) + '_r');
-        const h3 = tacticalHashStr(String(n.id || idx) + '_a');
-
-        // Normalized multi-shell galactic filaments: structured clusters radiating in arms around domain beacons
-        const rawImp = Number(n.importance || 5);
-        const imp = Math.min(10, Math.max(1, rawImp));
-        const shellBase = 0.24 + (10 - imp) * 0.055 + ((h % 100) / 100) * 0.54;
-        const spreadAngle = ((h2 % 360) * Math.PI) / 180;
-        const spreadElev = (((h3 % 200) / 100) - 1) * 0.30;
-        const jitterR = 0.14 + ((h % 37) / 37) * 0.26;
-
-        const px = Math.max(-1.85, Math.min(1.85, (dir.x * shellBase + Math.cos(spreadAngle) * jitterR) * 1.42));
-        const py = Math.max(-0.92, Math.min(0.92, dir.y * shellBase * 0.72 + spreadElev));
-        const pz = Math.max(-1.05, Math.min(1.05, (dir.z * shellBase + Math.sin(spreadAngle) * jitterR) * 0.94));
-
-        // Vary starlight tint slightly for visual richness (crimson / amber / champagne / ice-white)
-        const baseCol = tacticalColorForCategory(n.category);
-        const starCol = (h % 9 === 0) ? '#f8fafc' : ((h % 11 === 0) ? '#ff2e1f' : baseCol);
-
-        idToIndex.set(n.id, idx);
-        return {
-          id: n.id,
-          db_id: n.db_id,
-          label: n.label || n._cleanLabel || 'Memory',
-          fact: n.fact || '',
-          workspace: n.workspace || 'global',
-          category: n.category || 'general',
-          source: n.source || n.agent_source || n.workspace || 'engram',
-          created_at: n.created_at || n.updated_at || '',
-          importance: imp,
-          access_count: n.access_count || 0,
-          tags: n.tags || '',
-          x: px,
-          y: py,
-          z: pz,
-          color: starCol,
-          radius: 0.85 + Math.min(1.35, imp * 0.13),
-          degree: 0,
-          visible: true,
-          sx: 0,
-          sy: 0,
-          rz: 0,
-          scale: 1,
-          rawNode: n
-        };
-      });
-
-      // Build rich multi-layered 3D Neural Synapse Web (real DB synapses + 3D k-NN constellation triangulation + long bridges)
-      tacticalEdges3D = [];
-      const edgeSeen = new Set();
-      const addTacEdge = (si, ti, kind, color) => {
-        if (si === ti || si < 0 || ti < 0) return;
-        const k = si < ti ? `${si}:${ti}` : `${ti}:${si}`;
-        if (edgeSeen.has(k)) return;
-        edgeSeen.add(k);
-        tacticalEdges3D.push({ s: si, t: ti, kind, color });
-        tacticalNodes3D[si].degree++;
-        tacticalNodes3D[ti].degree++;
-      };
-
-      for (const l of rawLinks) {
-        if (l.kind === 'tag_link') continue;
-        const si = idToIndex.get(l.source);
-        const ti = idToIndex.get(l.target);
-        if (si !== undefined && ti !== undefined && si !== ti) {
-          const na = tacticalNodes3D[si];
-          const nb = tacticalNodes3D[ti];
-          const d3 = Math.hypot(na.x - nb.x, na.y - nb.y, na.z - nb.z);
-          if (d3 <= 1.65 || l.kind === 'causal_link') {
-            addTacEdge(si, ti, l.kind || 'synapse', l.kind === 'causal_link' ? '#ff3b1f' : na.color);
-          }
-        }
-        if (tacticalEdges3D.length >= 260) break;
-      }
-
-      // 3D intra-cluster k-NN constellation filaments so every territory forms a crisp neural web (never isolated dots!)
-      const byCatIdx = new Map();
-      tacticalNodes3D.forEach((n, idx) => {
-        const list = byCatIdx.get(n.category) || [];
-        list.push(idx);
-        byCatIdx.set(n.category, list);
-      });
-      byCatIdx.forEach(idxList => {
-        const len = idxList.length;
-        for (let a = 0; a < len && tacticalEdges3D.length < 780; a++) {
-          const i = idxList[a];
-          const ni = tacticalNodes3D[i];
-          let best1 = -1, d1 = 999;
-          let best2 = -1, d2 = 999;
-          const scanEnd = Math.min(len, a + 36);
-          for (let b = a + 1; b < scanEnd; b++) {
-            const j = idxList[b];
-            const nj = tacticalNodes3D[j];
-            const d = Math.hypot(ni.x - nj.x, ni.y - nj.y, ni.z - nj.z);
-            if (d < d1) {
-              best2 = best1; d2 = d1;
-              best1 = j; d1 = d;
-            } else if (d < d2) {
-              best2 = j; d2 = d;
-            }
-          }
-          if (best1 >= 0 && d1 < 0.72) addTacEdge(i, best1, 'mesh', ni.color);
-          if (best2 >= 0 && d2 < 0.62 && a % 2 === 0) addTacEdge(i, best2, 'mesh', ni.color);
-        }
-      });
-
-      // Long-range cross-constellation ivory/crimson bridge axons (Slide 3 signature!)
-      const bridgeStep = Math.max(8, Math.floor(tacticalNodes3D.length / 28));
-      for (let i = 0; i + bridgeStep < tacticalNodes3D.length && tacticalEdges3D.length < 840; i += bridgeStep) {
-        const targetIdx = (i + bridgeStep * 3) % tacticalNodes3D.length;
-        addTacEdge(i, targetIdx, 'bridge', i % 2 === 0 ? '#f8fafc' : '#ff3b1f');
-      }
-
-      // Live animated neural signal pulses racing along the synaptic pathways
-      tacticalNeuralPulses = [];
-      const pulseCount = Math.min(46, Math.max(12, Math.floor(tacticalEdges3D.length / 16)));
-      for (let p = 0; p < pulseCount && tacticalEdges3D.length > 0; p++) {
-        const edgeIdx = (p * 17) % tacticalEdges3D.length;
-        const ed = tacticalEdges3D[edgeIdx];
-        tacticalNeuralPulses.push({
-          edgeIdx,
-          t: (p * 0.137) % 1,
-          speed: 0.0045 + (p % 5) * 0.0018,
-          dir: p % 2 === 0 ? 1 : -1,
-          color: p % 3 === 0 ? '#ffffff' : (ed.color || '#ffb830')
-        });
-      }
-
-      // Normalized ambient starlight dust for crisp galactic depth
-      tacticalAmbientStars = [];
-      const ambientNeed = Math.max(140, 240 - Math.min(100, tacticalNodes3D.length));
-      for (let i = 0; i < ambientNeed; i++) {
-        const a = (i * goldenAngle) % (Math.PI * 2);
-        const z = ((i / ambientNeed) * 2 - 1) * 0.86;
-        const rxy = Math.sqrt(Math.max(0, 1 - z * z));
-        const dist = 0.45 + ((i * 53) % 100) / 100 * 1.15;
-        tacticalAmbientStars.push({
-          x: Math.cos(a) * rxy * dist * 1.42,
-          y: z * dist * 0.78,
-          z: Math.sin(a) * rxy * dist * 0.92,
-          color: i % 3 === 0 ? '#f8fafc' : TACTICAL_COLORS[i % TACTICAL_COLORS.length],
-          size: 0.55 + (i % 3) * 0.30
-        });
-      }
-
-      bindTacticalCanvasInteractions();
-    }
-
-    function getTacticalBasis(yaw, pitch) {
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const cosP = Math.cos(pitch);
-      const sinP = Math.sin(pitch);
-      // Matches view transform: vx = dx*cosY - dz*sinY; vz1 = dx*sinY + dz*cosY; vy = dy*cosP - vz1*sinP; vz = dy*sinP + vz1*cosP
-      return {
-        cosY, sinY, cosP, sinP,
-        forward: { x: sinY * cosP, y: sinP, z: cosY * cosP },
-        right:   { x: cosY,        y: 0,    z: -sinY },
-        up:      { x: -sinY * sinP, y: cosP, z: -cosY * sinP }
-      };
-    }
-
-    function toggleTacticalAutoOrbit() {
-      tacticalCam.autoOrbit = !tacticalCam.autoOrbit;
-      const btn = document.getElementById('btnTacAutoOrbit');
-      if (btn) btn.style.opacity = tacticalCam.autoOrbit ? '1' : '0.55';
-    }
-
-    function toggleTacticalWidgetsDock() {
-      const grid = document.querySelector('#tacticalCortexShell .tactical-widgets-grid');
-      const btn = document.getElementById('btnTacToggleDock');
-      if (!grid) return;
-      const collapsed = grid.classList.toggle('collapsed');
-      if (btn) btn.textContent = collapsed ? '▴ Widgets' : '▾ Widgets';
-      setTimeout(() => resizeTacticalCanvas(), 220);
-    }
-
-    function flyTacticalCameraToNode(node) {
-      if (!node) return;
-      tacticalCam.autoOrbit = false;
-      const b = getTacticalBasis(tacticalCam.targetYaw, tacticalCam.targetPitch);
-      const dist = 0.85;
-      tacticalCam.targetX = node.x - b.forward.x * dist;
-      tacticalCam.targetY = node.y - b.forward.y * dist;
-      tacticalCam.targetZ = node.z - b.forward.z * dist;
-      tacticalSelectedNodeId = node.id;
-      const match = (activeNodes || []).find(a => a.id === node.id) || node.rawNode;
-      if (match && typeof selectNode === 'function') {
-        selectNode(match, false, false);
-      } else {
-        renderTacticalProvenanceWidget(node);
-      }
-      showToast(`🚀 A voar para: ${String(node.label || 'Memory').slice(0, 32)}`);
-    }
-
-    function bindTacticalCanvasInteractions() {
-      if (document.getElementById('tacticalCortexShell')?.classList.contains('spatial-brain-mode')) return;
-      if (tacticalInteractionsBound) return;
-      const tacCanvas = document.getElementById('tacticalGraphCanvas');
-      if (!tacCanvas) return;
-      tacticalInteractionsBound = true;
-
-      tacCanvas.addEventListener('contextmenu', ev => ev.preventDefault());
-
-      tacCanvas.addEventListener('mousedown', ev => {
-        tacticalDragging = true;
-        tacticalDragDist = 0;
-        tacticalLastPtr = { x: ev.clientX, y: ev.clientY };
-        tacticalCam.autoOrbit = false;
-        const isPan = ev.button === 2 || ev.button === 1 || ev.shiftKey;
-        const isFreeLook = ev.altKey;
-        tacticalDragMode = isPan ? 'pan' : (isFreeLook ? 'look' : 'orbit');
-        tacCanvas.classList.add('is-dragging');
-      });
-
-      window.addEventListener('mouseup', () => {
-        if (!tacticalDragging) return;
-        tacticalDragging = false;
-        tacCanvas.classList.remove('is-dragging');
-      });
-
-      tacCanvas.addEventListener('mousemove', ev => {
-        const rect = tacCanvas.getBoundingClientRect();
-        const mx = ev.clientX - rect.left;
-        const my = ev.clientY - rect.top;
-
-        if (tacticalDragging) {
-          const dx = ev.clientX - tacticalLastPtr.x;
-          const dy = ev.clientY - tacticalLastPtr.y;
-          tacticalDragDist += Math.hypot(dx, dy);
-          tacticalLastPtr = { x: ev.clientX, y: ev.clientY };
-          const b = getTacticalBasis(tacticalCam.targetYaw, tacticalCam.targetPitch);
-
-          if (tacticalDragMode === 'pan') {
-            // Unrestricted infinite 3D pan along camera right/up axes
-            const distFromOrigin = Math.hypot(tacticalCam.targetX, tacticalCam.targetY, tacticalCam.targetZ);
-            const panSpeed = Math.max(0.0022, Math.min(0.025, distFromOrigin * 0.0018));
-            tacticalCam.targetX -= (b.right.x * dx + b.up.x * dy) * panSpeed;
-            tacticalCam.targetY -= (b.right.y * dx + b.up.y * dy) * panSpeed;
-            tacticalCam.targetZ -= (b.right.z * dx + b.up.z * dy) * panSpeed;
-          } else if (tacticalDragMode === 'look') {
-            // Unrestricted 360° first-person free-look in place
-            tacticalCam.targetYaw += dx * 0.0055;
-            tacticalCam.targetPitch += dy * 0.0055;
-          } else {
-            // Unrestricted 360° orbit around a dynamic forward pivot (never clamped, works anywhere in space!)
-            const pivotDist = Math.max(0.9, Math.min(5.0, Math.hypot(tacticalCam.targetX, tacticalCam.targetY, tacticalCam.targetZ) * 0.85));
-            const px = tacticalCam.targetX + b.forward.x * pivotDist;
-            const py = tacticalCam.targetY + b.forward.y * pivotDist;
-            const pz = tacticalCam.targetZ + b.forward.z * pivotDist;
-            tacticalCam.targetYaw += dx * 0.0062;
-            tacticalCam.targetPitch += dy * 0.0055;
-            const nb = getTacticalBasis(tacticalCam.targetYaw, tacticalCam.targetPitch);
-            tacticalCam.targetX = px - nb.forward.x * pivotDist;
-            tacticalCam.targetY = py - nb.forward.y * pivotDist;
-            tacticalCam.targetZ = pz - nb.forward.z * pivotDist;
-          }
-          return;
-        }
-
-        let best = null;
-        let bestDist = 17;
-        for (let i = 0; i < tacticalNodes3D.length; i++) {
-          const n = tacticalNodes3D[i];
-          if (!n.visible) continue;
-          const d = Math.hypot(mx - n.sx, my - n.sy);
-          if (d < bestDist) {
-            bestDist = d;
-            best = n;
-          }
-        }
-        tacticalHoveredNode3D = best;
-        tacCanvas.style.cursor = best ? 'pointer' : 'grab';
-      });
-
-      tacCanvas.addEventListener('mouseleave', () => {
-        tacticalHoveredNode3D = null;
-      });
-
-      tacCanvas.addEventListener('click', () => {
-        if (tacticalDragDist >= 6 || !tacticalHoveredNode3D) return;
-        const picked = tacticalHoveredNode3D;
-        tacticalSelectedNodeId = picked.id;
-        const match = (activeNodes || []).find(a => a.id === picked.id) || picked.rawNode;
-        if (match && typeof selectNode === 'function') {
-          selectNode(match, false, false);
-        } else {
-          renderTacticalProvenanceWidget(picked);
-        }
-      });
-
-      tacCanvas.addEventListener('dblclick', () => {
-        if (tacticalHoveredNode3D) {
-          flyTacticalCameraToNode(tacticalHoveredNode3D);
-        }
-      });
-
-      tacCanvas.addEventListener('wheel', ev => {
-        ev.preventDefault();
-        tacticalCam.autoOrbit = false;
-        // Unlimited continuous 3D fly-through along camera forward axis (zero zoom ceiling or floor!)
-        const b = getTacticalBasis(tacticalCam.targetYaw, tacticalCam.targetPitch);
-        const step = (ev.deltaY > 0 ? -1 : 1) * (ev.shiftKey ? 0.55 : 0.24);
-        tacticalCam.targetX += b.forward.x * step;
-        tacticalCam.targetY += b.forward.y * step;
-        tacticalCam.targetZ += b.forward.z * step;
-      }, { passive: false });
-
-      window.addEventListener('keydown', ev => {
-        if (activeMainView !== 'graph' || brainViewStyle !== 'tactical') return;
-        const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toUpperCase() : '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ev.ctrlKey || ev.metaKey) return;
-        const k = ev.key.toLowerCase();
-        if (k === 'r') {
-          resetTacticalCamera();
-          return;
-        }
-        if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
-          tacticalKeysDown.add(k);
-          tacticalCam.autoOrbit = false;
-        }
-      });
-
-      window.addEventListener('keyup', ev => {
-        tacticalKeysDown.delete(ev.key.toLowerCase());
-      });
-
-      window.addEventListener('blur', () => {
-        tacticalKeysDown.clear();
-      });
-    }
-
-    function resetTacticalCamera() {
-      const yaw = 0.38;
-      const pitch = 0.19;
-      const b = getTacticalBasis(yaw, pitch);
-      const dist = 2.32;
-      tacticalCam.targetYaw = yaw;
-      tacticalCam.targetPitch = pitch;
-      tacticalCam.targetX = -b.forward.x * dist;
-      tacticalCam.targetY = -b.forward.y * dist;
-      tacticalCam.targetZ = -b.forward.z * dist;
-      tacticalCam.autoOrbit = true;
-      tacticalFilter = null;
-      const btn = document.getElementById('btnTacAutoOrbit');
-      if (btn) btn.style.opacity = '1';
-      if (tacticalOverviewCache) renderTacticalLegend(tacticalOverviewCache);
-      showToast('⟳ Câmara 3D Tactical recentrada');
-    }
-
-    function matchesTacticalFilter(n) {
-      if (!tacticalFilter) return true;
-      const val = String(tacticalFilter.value || '').toLowerCase();
-      if (tacticalFilter.kind === 'category') return String(n.category || '').toLowerCase() === val;
-      if (tacticalFilter.kind === 'workspace') return String(n.workspace || '').toLowerCase() === val;
-      if (tacticalFilter.kind === 'agent') {
-        const src = String(n.source || n.workspace || '').toLowerCase();
-        const tags = String(n.tags || '').toLowerCase();
-        return src.includes(val) || tags.includes(val);
-      }
-      return true;
-    }
-
+    // Legacy Amber Tactical 3D engine removed in Engram v11.4 (replaced by static/js/brain_galaxy3d.js)
+
     function filterTacticalCluster(kind, value) {
       if (tacticalFilter && tacticalFilter.kind === kind && tacticalFilter.value === value) {
         tacticalFilter = null;
@@ -17619,639 +17147,8 @@ ${rulesSection}`;
       if (val) filterTacticalCluster(kind, val);
     }
 
-    function startTactical3DLoop() {
-      if (document.getElementById('tacticalCortexShell')?.classList.contains('spatial-brain-mode')) {
-        if (typeof window.startBrainGalaxy3DLoop === 'function') window.startBrainGalaxy3DLoop();
-        return;
-      }
-      resizeTacticalCanvas();
-      if (!tacticalNodes3D.length && graphData && graphData.nodes && graphData.nodes.length) {
-        buildTactical3DScene();
-      }
-      if (tacticalAnimRunning) return;
-      tacticalAnimRunning = true;
-      requestAnimationFrame(renderTactical3DGraph);
-    }
-
-    function stopTactical3DLoop() {
-      tacticalAnimRunning = false;
-    }
-
-    function projectTacticalPoint(x, y, z, cx, cy, camX, camY, camZ, cosY, sinY, cosP, sinP, focal) {
-      const dx = x - camX;
-      const dy = y - camY;
-      const dz = z - camZ;
-      const vx = dx * cosY - dz * sinY;
-      const vz1 = dx * sinY + dz * cosY;
-      const vy = dy * cosP - vz1 * sinP;
-      const vz = dy * sinP + vz1 * cosP;
-      // Strict near-plane culling: nodes behind or within 0.22 units of lens NEVER clip or explode!
-      if (vz <= 0.22) {
-        return { visible: false, sx: -9999, sy: -9999, rz: vz, scale: 0 };
-      }
-      const persp = focal / vz;
-      return {
-        visible: true,
-        sx: cx + vx * persp,
-        sy: cy + vy * persp,
-        rz: vz,
-        scale: Math.min(4.2, 3.6 / vz)
-      };
-    }
-
-    let _tacticalFrameCounter = 0;
-    let _tacticalCachedCallouts = [];
-    let _tacticalLastHoverId = null;
-    let _tacticalScheduledTimer = null;
-
-    function _scheduleNextTacticalFrame(delayMs) {
-      if (document.hidden || activeMainView !== 'graph' || brainViewStyle !== 'tactical') {
-        tacticalAnimRunning = false;
-        return;
-      }
-      if (delayMs <= 0) {
-        requestAnimationFrame(renderTactical3DGraph);
-      } else {
-        if (_tacticalScheduledTimer) clearTimeout(_tacticalScheduledTimer);
-        _tacticalScheduledTimer = setTimeout(() => {
-          _tacticalScheduledTimer = null;
-          if (!document.hidden && activeMainView === 'graph' && brainViewStyle === 'tactical') {
-            requestAnimationFrame(renderTactical3DGraph);
-          } else {
-            tacticalAnimRunning = false;
-          }
-        }, delayMs);
-      }
-    }
-
-    function renderTactical3DGraph() {
-      if (document.hidden || activeMainView !== 'graph' || brainViewStyle !== 'tactical') {
-        tacticalAnimRunning = false;
-        return;
-      }
-
-      const tacCanvas = document.getElementById('tacticalGraphCanvas');
-      if (!tacCanvas) {
-        tacticalAnimRunning = false;
-        return;
-      }
-      const parent = tacCanvas.parentElement;
-      const w = parent ? parent.clientWidth : 800;
-      const h = parent ? parent.clientHeight : 400;
-      if (w <= 0 || h <= 0) {
-        _scheduleNextTacticalFrame(350);
-        return;
-      }
-
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-      const expectedW = Math.round(w * dpr);
-      const expectedH = Math.round(h * dpr);
-      if (Math.abs(tacCanvas.width - expectedW) > 4 || Math.abs(tacCanvas.height - expectedH) > 4) {
-        tacCanvas.width = expectedW;
-        tacCanvas.height = expectedH;
-        const _ctxR = tacCanvas.getContext('2d');
-        if (_ctxR) _ctxR.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-
-      const tctx = tacCanvas.getContext('2d');
-      if (!tctx) {
-        tacticalAnimRunning = false;
-        return;
-      }
-      tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const nowMs = performance.now();
-      const idleMs = nowMs - lastUserActivityMs;
-      const isActivelyInteracting = tacticalDragging || tacticalKeysDown.size > 0 || idleMs < 2500;
-      const ecoIdle = typeof isEcoGpuIdle === 'function' && isEcoGpuIdle();
-      tacticalTick += ecoIdle ? 0.014 : (isActivelyInteracting ? 0.022 : 0.018);
-      _tacticalFrameCounter++;
-
-      // Continuous 60 FPS WASD / Arrow / Q-E free-flight anywhere in 3D space
-      if (tacticalKeysDown.size > 0) {
-        const kb = getTacticalBasis(tacticalCam.targetYaw, tacticalCam.targetPitch);
-        const spd = tacticalKeysDown.has('shift') ? 0.075 : 0.032;
-        if (tacticalKeysDown.has('w') || tacticalKeysDown.has('arrowup')) {
-          tacticalCam.targetX += kb.forward.x * spd;
-          tacticalCam.targetY += kb.forward.y * spd;
-          tacticalCam.targetZ += kb.forward.z * spd;
-        }
-        if (tacticalKeysDown.has('s') || tacticalKeysDown.has('arrowdown')) {
-          tacticalCam.targetX -= kb.forward.x * spd;
-          tacticalCam.targetY -= kb.forward.y * spd;
-          tacticalCam.targetZ -= kb.forward.z * spd;
-        }
-        if (tacticalKeysDown.has('d') || tacticalKeysDown.has('arrowright')) {
-          tacticalCam.targetX += kb.right.x * spd;
-          tacticalCam.targetY += kb.right.y * spd;
-          tacticalCam.targetZ += kb.right.z * spd;
-        }
-        if (tacticalKeysDown.has('a') || tacticalKeysDown.has('arrowleft')) {
-          tacticalCam.targetX -= kb.right.x * spd;
-          tacticalCam.targetY -= kb.right.y * spd;
-          tacticalCam.targetZ -= kb.right.z * spd;
-        }
-        if (tacticalKeysDown.has('e')) {
-          tacticalCam.targetX -= kb.up.x * spd;
-          tacticalCam.targetY -= kb.up.y * spd;
-          tacticalCam.targetZ -= kb.up.z * spd;
-        }
-        if (tacticalKeysDown.has('q')) {
-          tacticalCam.targetX += kb.up.x * spd;
-          tacticalCam.targetY += kb.up.y * spd;
-          tacticalCam.targetZ += kb.up.z * spd;
-        }
-      } else if (tacticalCam.autoOrbit && !tacticalDragging && !ecoIdle) {
-        // Gentle orbital rotation around origin when idle and autoOrbit is enabled
-        tacticalCam.targetYaw += 0.0014;
-        const ob = getTacticalBasis(tacticalCam.targetYaw, tacticalCam.targetPitch);
-        const orbitR = Math.max(1.2, Math.hypot(tacticalCam.targetX, tacticalCam.targetY, tacticalCam.targetZ));
-        tacticalCam.targetX = -ob.forward.x * orbitR;
-        tacticalCam.targetY = -ob.forward.y * orbitR;
-        tacticalCam.targetZ = -ob.forward.z * orbitR;
-      }
-
-      tacticalCam.x += (tacticalCam.targetX - tacticalCam.x) * 0.14;
-      tacticalCam.y += (tacticalCam.targetY - tacticalCam.y) * 0.14;
-      tacticalCam.z += (tacticalCam.targetZ - tacticalCam.z) * 0.14;
-      tacticalCam.yaw += (tacticalCam.targetYaw - tacticalCam.yaw) * 0.16;
-      tacticalCam.pitch += (tacticalCam.targetPitch - tacticalCam.pitch) * 0.16;
-
-      const cosY = Math.cos(tacticalCam.yaw);
-      const sinY = Math.sin(tacticalCam.yaw);
-      const cosP = Math.cos(tacticalCam.pitch);
-      const sinP = Math.sin(tacticalCam.pitch);
-      const cx = w * 0.54;
-      const cy = h * 0.50;
-      const focal = Math.min(w * 0.62, h * 1.38);
-
-      tctx.clearRect(0, 0, w, h);
-
-      // Project origin core (0, 0, 0) in true 3D camera space
-      const originP = projectTacticalPoint(0, 0, 0, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-
-      // 1. Volumetric nebula backdrop + true 3D perspective coordinate floor grid (gives strong spatial depth during flight!)
-      const bgCx = originP.visible ? originP.sx : cx;
-      const bgCy = originP.visible ? originP.sy : cy;
-      const bgGrad = tctx.createRadialGradient(bgCx, bgCy, 8, bgCx, bgCy, Math.max(w, h) * 0.55);
-      bgGrad.addColorStop(0, 'rgba(255, 106, 0, 0.16)');
-      bgGrad.addColorStop(0.32, 'rgba(255, 46, 23, 0.055)');
-      bgGrad.addColorStop(0.68, 'rgba(180, 90, 20, 0.02)');
-      bgGrad.addColorStop(1, 'rgba(5, 6, 8, 0)');
-      tctx.fillStyle = bgGrad;
-      tctx.fillRect(0, 0, w, h);
-
-      // Subtle 3D holographic telemetry floor grid at y = +0.96
-      tctx.save();
-      tctx.strokeStyle = 'rgba(255, 106, 0, 0.055)';
-      tctx.lineWidth = 0.7;
-      const gridY = 0.96;
-      const gridSteps = [-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8];
-      gridSteps.forEach(gv => {
-        const p1 = projectTacticalPoint(gv, gridY, -1.5, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        const p2 = projectTacticalPoint(gv, gridY, 1.5, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        if (p1.visible && p2.visible) {
-          tctx.beginPath(); tctx.moveTo(p1.sx, p1.sy); tctx.lineTo(p2.sx, p2.sy); tctx.stroke();
-        }
-        const q1 = projectTacticalPoint(-1.8, gridY, gv * 0.85, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        const q2 = projectTacticalPoint(1.8, gridY, gv * 0.85, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        if (q1.visible && q2.visible) {
-          tctx.beginPath(); tctx.moveTo(q1.sx, q1.sy); tctx.lineTo(q2.sx, q2.sy); tctx.stroke();
-        }
-      });
-      tctx.restore();
-
-      // 2. Project nodes in true 3D camera space with near-plane culling
-      for (let i = 0; i < tacticalNodes3D.length; i++) {
-        const n = tacticalNodes3D[i];
-        const p = projectTacticalPoint(n.x, n.y, n.z, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        n.visible = p.visible && p.sx >= -120 && p.sx <= w + 120 && p.sy >= -120 && p.sy <= h + 120;
-        n.sx = p.sx;
-        n.sy = p.sy;
-        n.rz = p.rz;
-        n.scale = p.scale;
-      }
-
-      // 3. Multi-layered 3D Neural Synapse Web (k-NN constellation filaments + causal links + long bridges + animated pulses!)
-      tctx.save();
-      tctx.globalCompositeOperation = 'source-over';
-
-      // Domain cluster glowing nebula wash + core-to-hub trunk axons
-      const projectedHubs = [];
-      for (let i = 0; i < tacticalClusterHubs.length; i++) {
-        const hub = tacticalClusterHubs[i];
-        const hp = projectTacticalPoint(hub.x, hub.y, hub.z, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        projectedHubs.push({ hub, hp });
-        if (!hp.visible) continue;
-
-        // Soft volumetric cluster aura
-        const auraR = Math.max(24, Math.min(110, 48 * hp.scale));
-        const auraGrad = tctx.createRadialGradient(hp.sx, hp.sy, 2, hp.sx, hp.sy, auraR);
-        auraGrad.addColorStop(0, hub.color === '#ff2e1f' ? 'rgba(255, 46, 31, 0.14)' : (hub.color === '#f8fafc' ? 'rgba(226, 232, 240, 0.08)' : 'rgba(255, 118, 20, 0.11)'));
-        auraGrad.addColorStop(1, 'rgba(5, 6, 8, 0)');
-        tctx.fillStyle = auraGrad;
-        tctx.beginPath();
-        tctx.arc(hp.sx, hp.sy, auraR, 0, Math.PI * 2);
-        tctx.fill();
-
-        if (originP.visible) {
-          const filGrad = tctx.createLinearGradient(originP.sx, originP.sy, hp.sx, hp.sy);
-          filGrad.addColorStop(0, 'rgba(255, 196, 90, 0.36)');
-          filGrad.addColorStop(0.55, 'rgba(255, 106, 0, 0.16)');
-          filGrad.addColorStop(1, 'rgba(255, 59, 31, 0.04)');
-          tctx.strokeStyle = filGrad;
-          tctx.lineWidth = 1.1;
-          tctx.beginPath();
-          tctx.moveTo(originP.sx, originP.sy);
-          tctx.lineTo(hp.sx, hp.sy);
-          tctx.stroke();
-        }
-      }
-
-      // Batched 3D Neural Synapse Web (6 draw calls instead of ~840 individual stroke() calls!)
-      const focusId = tacticalHoveredNode3D ? tacticalHoveredNode3D.id : tacticalSelectedNodeId;
-      const edgeBuckets = {
-        focus: [],
-        bridgeWhite: [],
-        bridgeRed: [],
-        causal: [],
-        knnWhite: [],
-        knnRed: [],
-        knnAmber: []
-      };
-      for (let i = 0; i < tacticalEdges3D.length; i++) {
-        const e = tacticalEdges3D[i];
-        const a = tacticalNodes3D[e.s];
-        const b = tacticalNodes3D[e.t];
-        if (!a || !b || !a.visible || !b.visible) continue;
-        const isFocusEdge = focusId && (a.id === focusId || b.id === focusId);
-        if (!isFocusEdge && tacticalFilter && !(matchesTacticalFilter(a) && matchesTacticalFilter(b))) continue;
-        if (isFocusEdge) edgeBuckets.focus.push(a.sx, a.sy, b.sx, b.sy);
-        else if (e.kind === 'bridge') (e.color === '#f8fafc' ? edgeBuckets.bridgeWhite : edgeBuckets.bridgeRed).push(a.sx, a.sy, b.sx, b.sy);
-        else if (e.kind === 'causal_link') edgeBuckets.causal.push(a.sx, a.sy, b.sx, b.sy);
-        else if (e.color === '#f8fafc') edgeBuckets.knnWhite.push(a.sx, a.sy, b.sx, b.sy);
-        else if (e.color === '#ff2e1f') edgeBuckets.knnRed.push(a.sx, a.sy, b.sx, b.sy);
-        else edgeBuckets.knnAmber.push(a.sx, a.sy, b.sx, b.sy);
-      }
-      const bucketStyles = [
-        [edgeBuckets.knnAmber, 'rgba(255, 134, 34, 0.21)', 0.62],
-        [edgeBuckets.knnRed, 'rgba(255, 56, 36, 0.24)', 0.62],
-        [edgeBuckets.knnWhite, 'rgba(226, 232, 240, 0.19)', 0.62],
-        [edgeBuckets.bridgeWhite, 'rgba(241, 245, 249, 0.16)', 0.72],
-        [edgeBuckets.bridgeRed, 'rgba(255, 59, 31, 0.22)', 0.72],
-        [edgeBuckets.causal, 'rgba(255, 72, 24, 0.34)', 0.85],
-        [edgeBuckets.focus, 'rgba(255, 240, 190, 0.85)', 1.4]
-      ];
-      for (let bi = 0; bi < bucketStyles.length; bi++) {
-        const [coords, strokeCol, lw] = bucketStyles[bi];
-        if (!coords.length) continue;
-        tctx.strokeStyle = strokeCol;
-        tctx.lineWidth = lw;
-        tctx.beginPath();
-        for (let k = 0; k < coords.length; k += 4) {
-          tctx.moveTo(coords[k], coords[k + 1]);
-          tctx.lineTo(coords[k + 2], coords[k + 3]);
-        }
-        tctx.stroke();
-      }
-
-      // Live animated neural signal sparks (batched — zero per-spark Gradient GC allocations!)
-      const sparkWhiteTails = [];
-      const sparkAmberTails = [];
-      const sparkHeads = [];
-      for (let p = 0; p < tacticalNeuralPulses.length; p++) {
-        const spk = tacticalNeuralPulses[p];
-        if (!ecoIdle) {
-          spk.t += spk.speed * spk.dir;
-          if (spk.t > 1) spk.t = 0;
-          if (spk.t < 0) spk.t = 1;
-        }
-        const ed = tacticalEdges3D[spk.edgeIdx];
-        if (!ed) continue;
-        const a = tacticalNodes3D[ed.s];
-        const b = tacticalNodes3D[ed.t];
-        if (!a || !b || !a.visible || !b.visible) continue;
-        const px = a.sx + (b.sx - a.sx) * spk.t;
-        const py = a.sy + (b.sy - a.sy) * spk.t;
-        const tailT = Math.max(0, Math.min(1, spk.t - spk.dir * 0.14));
-        const tx = a.sx + (b.sx - a.sx) * tailT;
-        const ty = a.sy + (b.sy - a.sy) * tailT;
-        (spk.color === '#ffffff' ? sparkWhiteTails : sparkAmberTails).push(tx, ty, px, py);
-        sparkHeads.push(px, py);
-      }
-      if (sparkAmberTails.length) {
-        tctx.strokeStyle = 'rgba(255, 196, 80, 0.72)';
-        tctx.lineWidth = 1.4;
-        tctx.beginPath();
-        for (let k = 0; k < sparkAmberTails.length; k += 4) {
-          tctx.moveTo(sparkAmberTails[k], sparkAmberTails[k + 1]);
-          tctx.lineTo(sparkAmberTails[k + 2], sparkAmberTails[k + 3]);
-        }
-        tctx.stroke();
-      }
-      if (sparkWhiteTails.length) {
-        tctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-        tctx.lineWidth = 1.4;
-        tctx.beginPath();
-        for (let k = 0; k < sparkWhiteTails.length; k += 4) {
-          tctx.moveTo(sparkWhiteTails[k], sparkWhiteTails[k + 1]);
-          tctx.lineTo(sparkWhiteTails[k + 2], sparkWhiteTails[k + 3]);
-        }
-        tctx.stroke();
-      }
-      if (sparkHeads.length) {
-        tctx.fillStyle = '#ffffff';
-        for (let k = 0; k < sparkHeads.length; k += 2) {
-          tctx.fillRect(sparkHeads[k] - 1.2, sparkHeads[k + 1] - 1.2, 2.4, 2.4);
-        }
-      }
-
-      // Ambient starlight dust (fast fillRect — avoids 180 arc() tessellations per frame)
-      for (let i = 0; i < tacticalAmbientStars.length; i++) {
-        const st = tacticalAmbientStars[i];
-        const sp = projectTacticalPoint(st.x, st.y, st.z, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-        if (!sp.visible || sp.sx < -20 || sp.sx > w + 20 || sp.sy < -20 || sp.sy > h + 20) continue;
-        const sz = Math.max(1.0, Math.min(2.6, st.size * sp.scale * 1.6));
-        tctx.fillStyle = st.color;
-        tctx.globalAlpha = Math.max(0.12, Math.min(0.55, 0.30 * sp.scale));
-        tctx.fillRect(sp.sx - sz * 0.5, sp.sy - sz * 0.5, sz, sz);
-      }
-      tctx.globalAlpha = 1;
-
-      // 4. Living 3D Gyroscopic Core at (0, 0, 0): 3 true-3D spinning astrolabe rings + incandescent sun core
-      if (originP.visible) {
-        const ringDefs = [
-          { r: 0.24, tiltX: tacticalTick * 0.7, tiltZ: 0.35, col: 'rgba(255, 176, 32, 0.34)' },
-          { r: 0.38, tiltX: -tacticalTick * 0.45 + 1.1, tiltZ: -0.55, col: 'rgba(255, 106, 0, 0.24)' },
-          { r: 0.56, tiltX: 0.22, tiltZ: tacticalTick * 0.25, col: 'rgba(241, 245, 249, 0.14)' }
-        ];
-        ringDefs.forEach(rd => {
-          const segs = 32;
-          tctx.strokeStyle = rd.col;
-          tctx.lineWidth = 0.85;
-          tctx.beginPath();
-          let started = false;
-          for (let s = 0; s <= segs; s++) {
-            const a = (s / segs) * Math.PI * 2;
-            const rx0 = Math.cos(a) * rd.r;
-            const ry0 = Math.sin(a) * rd.r * Math.cos(rd.tiltX);
-            const rz0 = Math.sin(a) * rd.r * Math.sin(rd.tiltX);
-            const rx = rx0 * Math.cos(rd.tiltZ) - ry0 * Math.sin(rd.tiltZ);
-            const ry = rx0 * Math.sin(rd.tiltZ) + ry0 * Math.cos(rd.tiltZ);
-            const rp = projectTacticalPoint(rx, ry, rz0, cx, cy, tacticalCam.x, tacticalCam.y, tacticalCam.z, cosY, sinY, cosP, sinP, focal);
-            if (!rp.visible) { started = false; continue; }
-            if (!started) { tctx.moveTo(rp.sx, rp.sy); started = true; }
-            else tctx.lineTo(rp.sx, rp.sy);
-          }
-          tctx.stroke();
-        });
-
-        const pulse = 1 + Math.sin(tacticalTick * 1.9) * 0.08;
-        const coreR = Math.max(7, Math.min(26, 10.5 * originP.scale * pulse));
-        const coreGrad = tctx.createRadialGradient(originP.sx, originP.sy, 1, originP.sx, originP.sy, coreR * 2.8);
-        coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-        coreGrad.addColorStop(0.20, 'rgba(255, 210, 110, 0.92)');
-        coreGrad.addColorStop(0.48, 'rgba(255, 106, 0, 0.40)');
-        coreGrad.addColorStop(1, 'rgba(255, 46, 23, 0)');
-        tctx.fillStyle = coreGrad;
-        tctx.beginPath();
-        tctx.arc(originP.sx, originP.sy, coreR * 2.8, 0, Math.PI * 2);
-        tctx.fill();
-
-        // 4-point central star diffraction flare
-        const flareLen = coreR * 2.6;
-        tctx.strokeStyle = 'rgba(255, 235, 190, 0.55)';
-        tctx.lineWidth = 1;
-        tctx.beginPath();
-        tctx.moveTo(originP.sx - flareLen, originP.sy);
-        tctx.lineTo(originP.sx + flareLen, originP.sy);
-        tctx.moveTo(originP.sx, originP.sy - flareLen * 0.72);
-        tctx.lineTo(originP.sx, originP.sy + flareLen * 0.72);
-        tctx.stroke();
-      }
-
-      // 4B. Crystalline Hexagonal Domain Hub Beacons + Territory Titles
-      projectedHubs.forEach(({ hub, hp }) => {
-        if (!hp.visible || hp.sx < 210 || hp.sx > w - 40 || hp.sy < 34 || hp.sy > h - 24) return;
-        const hr = Math.max(4.5, Math.min(11, 5.8 * hp.scale));
-        tctx.save();
-        tctx.translate(hp.sx, hp.sy);
-        tctx.rotate(tacticalTick * 0.35);
-        tctx.strokeStyle = hub.color;
-        tctx.fillStyle = 'rgba(8, 9, 14, 0.85)';
-        tctx.lineWidth = 1.1;
-        tctx.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const ang = (k * Math.PI) / 3;
-          const hx = Math.cos(ang) * hr;
-          const hy = Math.sin(ang) * hr;
-          if (k === 0) tctx.moveTo(hx, hy);
-          else tctx.lineTo(hx, hy);
-        }
-        tctx.closePath();
-        tctx.fill();
-        tctx.stroke();
-        tctx.fillStyle = '#ffffff';
-        tctx.beginPath();
-        tctx.arc(0, 0, 1.6, 0, Math.PI * 2);
-        tctx.fill();
-        tctx.restore();
-
-        // Subtle crisp territory label beside each domain beacon
-        tctx.fillStyle = 'rgba(255, 196, 110, 0.72)';
-        tctx.font = '700 8px "JetBrains Mono", monospace';
-        tctx.fillText(String(hub.key).toUpperCase().slice(0, 14), hp.sx + hr + 5, hp.sy + 3);
-      });
-
-      // 5. Depth-sorted razor-sharp starlight 3D neurons (pinpoint white specular cores + 4-pt optical flares on god nodes!)
-      const visibleNodes = tacticalNodes3D.filter(n => n.visible).sort((a, b) => b.rz - a.rz);
-      const godThreshold = Math.max(0, visibleNodes.length - 14);
-      const closeLabels = [];
-      for (let i = 0; i < visibleNodes.length; i++) {
-        const n = visibleNodes[i];
-        const isMatched = matchesTacticalFilter(n);
-        const isHov = tacticalHoveredNode3D && tacticalHoveredNode3D.id === n.id;
-        const isSel = tacticalSelectedNodeId && tacticalSelectedNodeId === n.id;
-        const isTopGod = i >= godThreshold && n.importance >= 8;
-        const depthAlpha = Math.max(0.24, Math.min(0.98, 1.05 - n.rz * 0.13));
-        const alpha = isHov || isSel ? 1 : (tacticalFilter && !isMatched ? 0.10 : depthAlpha);
-        // Keep stars crisp and refined (1.0px..3.8px), NEVER oversized flat polka-dots!
-        const r = Math.max(0.95, Math.min(3.8, n.radius * Math.pow(n.scale, 0.72) * (isHov ? 1.55 : (isSel ? 1.35 : 1))));
-
-        // Soft halo + 4-point optical diffraction star flare on god nodes / hovered / selected
-        if (isTopGod || isHov || isSel) {
-          tctx.globalAlpha = alpha * (isHov || isSel ? 0.42 : 0.22);
-          tctx.fillStyle = n.color;
-          tctx.beginPath();
-          tctx.arc(n.sx, n.sy, r * 2.5, 0, Math.PI * 2);
-          tctx.fill();
-
-          const fl = r * (isHov || isSel ? 4.2 : 2.9);
-          tctx.strokeStyle = isHov ? '#ffffff' : n.color;
-          tctx.globalAlpha = alpha * 0.65;
-          tctx.lineWidth = 0.75;
-          tctx.beginPath();
-          tctx.moveTo(n.sx - fl, n.sy); tctx.lineTo(n.sx + fl, n.sy);
-          tctx.moveTo(n.sx, n.sy - fl); tctx.lineTo(n.sx, n.sy + fl);
-          tctx.stroke();
-        }
-
-        // Outer colored corona + pinpoint white specular center (true starlight neuron look!)
-        tctx.globalAlpha = alpha;
-        tctx.fillStyle = isHov ? '#ffffff' : n.color;
-        tctx.beginPath();
-        tctx.arc(n.sx, n.sy, r, 0, Math.PI * 2);
-        tctx.fill();
-
-        if (r >= 1.25) {
-          tctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-          tctx.beginPath();
-          tctx.arc(n.sx, n.sy, r * 0.42, 0, Math.PI * 2);
-          tctx.fill();
-        }
-
-        if (isSel || isHov) {
-          // Diamond target reticle around hovered/selected neuron
-          const dr = r + 5;
-          tctx.strokeStyle = '#ffffff';
-          tctx.lineWidth = 1.1;
-          tctx.beginPath();
-          tctx.moveTo(n.sx, n.sy - dr);
-          tctx.lineTo(n.sx + dr, n.sy);
-          tctx.lineTo(n.sx, n.sy + dr);
-          tctx.lineTo(n.sx - dr, n.sy);
-          tctx.closePath();
-          tctx.stroke();
-        }
-
-        // Collect nearby memories when flying inside the nebula so user can read them in 3D space!
-        if (n.rz < 1.95 && n.sx > 218 && n.sx < w - 120 && n.sy > 44 && n.sy < h - 30 && isMatched) {
-          closeLabels.push(n);
-        }
-      }
-
-      // Render crisp proximity-reveal micro-labels when flying close to neurons
-      if (closeLabels.length) {
-        closeLabels.sort((a, b) => a.rz - b.rz);
-        const labelUsed = [];
-        tctx.font = '600 8.5px "JetBrains Mono", monospace';
-        for (let i = 0; i < closeLabels.length && labelUsed.length < 10; i++) {
-          const n = closeLabels[i];
-          const lx = n.sx + 8;
-          const ly = n.sy + 3;
-          if (labelUsed.some(lu => Math.abs(lu.x - lx) < 115 && Math.abs(lu.y - ly) < 15)) continue;
-          labelUsed.push({ x: lx, y: ly });
-          const fade = Math.max(0.18, Math.min(0.88, (1.95 - n.rz) / 1.1));
-          tctx.globalAlpha = fade;
-          tctx.fillStyle = '#e2e8f0';
-          tctx.fillText(String(n.label || '').slice(0, 22), lx, ly);
-        }
-      }
-      tctx.globalAlpha = 1;
-      tctx.restore();
-
-      // 6. Floating Tactical Callout Cards (re-ranked every 4 frames or on hover change to save CPU)
-      const hovIdNow = tacticalHoveredNode3D ? tacticalHoveredNode3D.id : null;
-      if (_tacticalFrameCounter % 4 === 1 || hovIdNow !== _tacticalLastHoverId || !_tacticalCachedCallouts.length) {
-        _tacticalLastHoverId = hovIdNow;
-        const nextCands = [];
-        const seenIds = new Set();
-        const seenTitleKeys = new Set();
-        if (tacticalHoveredNode3D && tacticalHoveredNode3D.visible) {
-          nextCands.push(tacticalHoveredNode3D);
-          seenIds.add(tacticalHoveredNode3D.id);
-          seenTitleKeys.add(String(tacticalHoveredNode3D.label || '').toLowerCase().slice(0, 18));
-        }
-        const godSorted = visibleNodes
-          .filter(n => matchesTacticalFilter(n) && n.sx > 224 && n.sx < w - 186 && n.sy > 46 && n.sy < h - 42)
-          .sort((a, b) => (b.importance * 8 + b.degree * 3 - b.rz * 2) - (a.importance * 8 + a.degree * 3 - a.rz * 2));
-
-        for (let i = 0; i < godSorted.length && nextCands.length < 4; i++) {
-          const cand = godSorted[i];
-          const tkey = String(cand.label || '').toLowerCase().slice(0, 18);
-          if (!seenIds.has(cand.id) && !seenTitleKeys.has(tkey)) {
-            nextCands.push(cand);
-            seenIds.add(cand.id);
-            seenTitleKeys.add(tkey);
-          }
-        }
-        _tacticalCachedCallouts = nextCands;
-      }
-      const calloutCandidates = _tacticalCachedCallouts.filter(n => n && n.visible);
-
-      const occupiedBoxes = [
-        { x: 6, y: 6, w: 208, h: Math.min(h - 12, 260) }, // Legend overlay guard
-        { x: Math.max(0, w - 340), y: 6, w: 334, h: 42 }  // Top-right actions guard
-      ];
-
-      tctx.save();
-      tctx.font = '600 9.5px "JetBrains Mono", monospace';
-      calloutCandidates.forEach((node, idx) => {
-        const isHovNode = !!(tacticalHoveredNode3D && tacticalHoveredNode3D.id === node.id);
-        const boxW = 166;
-        const boxH = 34;
-        const offsets = [
-          { dx: 24, dy: -38 },
-          { dx: -boxW - 24, dy: -36 },
-          { dx: 24, dy: 16 },
-          { dx: -boxW - 24, dy: 16 }
-        ];
-        let bx = Math.max(218, Math.min(w - boxW - 10, node.sx + offsets[idx % offsets.length].dx));
-        let by = Math.max(46, Math.min(h - boxH - 8, node.sy + offsets[idx % offsets.length].dy));
-
-        let placed = false;
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const hit = occupiedBoxes.some(ob => !(bx + boxW + 8 < ob.x || bx > ob.x + ob.w + 8 || by + boxH + 8 < ob.y || by > ob.y + ob.h + 8));
-          if (!hit) {
-            placed = true;
-            break;
-          }
-          by = Math.max(46, Math.min(h - boxH - 8, by + (attempt % 2 === 0 ? 40 : -40)));
-        }
-        // Strictly skip overlapping ambient callouts so cards NEVER stack on top of each other
-        if (!placed && !isHovNode) return;
-        occupiedBoxes.push({ x: bx, y: by, w: boxW, h: boxH });
-
-        // Leader line
-        const anchorX = bx + boxW * 0.5 < node.sx ? bx + boxW : bx;
-        const anchorY = by + boxH * 0.5;
-        tctx.strokeStyle = 'rgba(255, 140, 26, 0.72)';
-        tctx.lineWidth = 1;
-        tctx.beginPath();
-        tctx.moveTo(node.sx, node.sy);
-        tctx.lineTo(anchorX, anchorY);
-        tctx.stroke();
-
-        // Callout card
-        tctx.fillStyle = 'rgba(8, 9, 14, 0.92)';
-        tctx.strokeStyle = isHovNode ? '#ffffff' : 'rgba(255, 106, 0, 0.58)';
-        tctx.lineWidth = 1;
-        tctx.beginPath();
-        tctx.roundRect(bx, by, boxW, boxH, 5);
-        tctx.fill();
-        tctx.stroke();
-
-        const metaTxt = `source: ${String(node.source || node.workspace).slice(0, 12)} · ${String(node.created_at || 'live').slice(0, 10)}`;
-        const titleTxt = String(node.label || 'Memory').slice(0, 24);
-        tctx.fillStyle = '#ffb020';
-        tctx.font = '700 8px "JetBrains Mono", monospace';
-        tctx.fillText(metaTxt, bx + 7, by + 12);
-        tctx.fillStyle = '#f8fafc';
-        tctx.font = '600 9.5px "JetBrains Mono", monospace';
-        tctx.fillText(titleTxt, bx + 7, by + 26);
-      });
-      tctx.restore();
-
-      // Adaptive Eco-FPS: ~60 FPS while actively navigating, ~20 FPS passive viewing, ~6 FPS idle, 0 FPS hidden
-      if (ecoIdle) {
-        _scheduleNextTacticalFrame(160);
-      } else if (!isActivelyInteracting) {
-        _scheduleNextTacticalFrame(48);
-      } else {
-        _scheduleNextTacticalFrame(0);
-      }
-    }
-
+    // Legacy Tactical 3D animation loop removed in Engram v11.4 (handled by static/js/brain_galaxy3d.js)
+
     function animateTacticalCounter(el, targetVal, suffix = '') {
       if (!el) return;
       const numericTarget = Number(targetVal);
@@ -18288,7 +17185,7 @@ ${rulesSection}`;
           ides: Object.keys((graphData && graphData.filters && graphData.filters.workspace_counts) || {}).length || 4,
           skills: 18,
           rules: mems.filter(m => m.category === 'directive').length,
-          latency_ms: (graphData && graphData.stats && graphData.stats.avg_inject_latency_ms) || 11.2
+          latency_ms: (graphData && graphData.stats && graphData.stats.avg_inject_latency_ms) || 0
         },
         agents: [
           { name: 'antigravity', count: Math.max(1, Math.round(mems.length * 0.45)), color: '#ff6a00' },
@@ -18382,7 +17279,7 @@ ${rulesSection}`;
       animateTacticalCounter(document.getElementById('tacStatIdes'), k.ides ?? k.connected_ides ?? 0);
       animateTacticalCounter(document.getElementById('tacStatSkills'), k.skills ?? k.skills_count ?? 0);
       animateTacticalCounter(document.getElementById('tacStatRules'), k.rules ?? k.rules_count ?? 0);
-      animateTacticalCounter(document.getElementById('tacStatLatency'), k.latency_ms ?? 11.2, 'ms');
+      animateTacticalCounter(document.getElementById('tacStatLatency'), k.latency_ms ?? 0, 'ms');
 
       renderTacticalLegend(data);
       renderTacticalWidgets(data);
@@ -18501,7 +17398,7 @@ ${rulesSection}`;
       // Widget 2: Memory & Token Velocity (SVG Area Sparkline)
       const areaBody = document.getElementById('tacWidgetAreaBody');
       const areaPeakLbl = document.getElementById('tacAreaPeakLbl');
-      const seriesRaw = Array.isArray(data.velocity) ? data.velocity : [12, 18, 15, 24, 29, 36, 33, 45];
+      const seriesRaw = Array.isArray(data.velocity) ? data.velocity : [];
       const vals = seriesRaw.map(v => typeof v === 'number' ? v : Number(v.count ?? v.value ?? v.tokens ?? 0));
       const maxV = Math.max(1, ...vals);
       const minV = Math.min(0, ...vals);
@@ -18585,7 +17482,7 @@ ${rulesSection}`;
       const matrixBody = document.getElementById('tacWidgetMatrixBody');
       const modelPill = document.getElementById('tacMatrixActiveModelPill');
       if (modelPill) {
-        const lat = (data.kpis && data.kpis.latency_ms) || 11.2;
+        const lat = (data.kpis && data.kpis.latency_ms) || 0;
         modelPill.textContent = `${String(data.active_model || 'LOCAL').toUpperCase().slice(0, 16)} · ${lat}MS`;
       }
       if (matrixBody) {
@@ -18850,5 +17747,6 @@ ${rulesSection}`;
   </script>
   <script src="/static/js/neural_studio.js"></script>
   <script src="/static/js/brain_galaxy3d.js"></script>
+  <script src="/static/js/office_studio3d.js"></script>
 </body>
 </html>

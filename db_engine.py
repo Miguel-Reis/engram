@@ -94,23 +94,30 @@ SECRET_KV_REDACT_RE = re.compile(
 class BrainDB:
     @staticmethod
     def redact_secrets(text: str) -> str:
-        """Zero-Leak Secret Redactor (v6.1): Mascara chaves API, tokens Bearer e passwords antes de gravar em disco."""
+        """Pre-Store Secret & PII Redaction Firewall (v11.3): redacts API keys, tokens, PEMs, JWTs, URL credentials."""
         if not text:
             return ""
-        out = SECRET_REDACT_RE.sub("[REDACTED_SECRET]", str(text))
-        out = SECRET_KV_REDACT_RE.sub(r"\1[REDACTED_SECRET]\3", out)
-        return out
+        from engram.core.secret_firewall import redact_secrets as _fw_redact
+
+        return _fw_redact(str(text))
 
     @classmethod
     def scan_secrets(cls, text: str) -> List[str]:
-        """Scans text for secrets, PEM keys, DB URIs, Stripe live keys, and JWTs; returns matched snippets."""
+        """Scans text for secrets, PEM keys, DB URIs, Telegram/API keys, and JWTs; returns matched snippets."""
         if not text:
             return []
-        s = str(text)
-        matches: List[str] = [m.group(0) for m in SECRET_REDACT_RE.finditer(s)]
-        for m in SECRET_KV_REDACT_RE.finditer(s):
-            matches.append(m.group(0))
-        return matches
+        from engram.core.secret_firewall import scan_secrets as _fw_scan
+
+        return _fw_scan(str(text))
+
+    @classmethod
+    def scan_secrets_typed(cls, text: str) -> List[Dict[str, str]]:
+        """Returns structured, non-leaking secret detections (`type`, `preview`)."""
+        if not text:
+            return []
+        from engram.core.secret_firewall import scan_secrets_typed as _fw_scan_typed
+
+        return _fw_scan_typed(str(text))
 
     @staticmethod
     def strip_control_tags(text: str) -> str:
@@ -284,6 +291,7 @@ class BrainDB:
                 ("source_agent", "TEXT DEFAULT 'system'"),
                 ("trust_score", "REAL DEFAULT 0.85"),
                 ("human_locked", "INTEGER DEFAULT 0"),
+                ("git_branch", "TEXT DEFAULT ''"),
             ]
             for col_name, col_def in migrations:
                 if col_name not in existing_cols:
@@ -690,6 +698,32 @@ class BrainDB:
         if "/.hunter/" in low:
             return "mt2"
 
+        # 2b. Git-Root Aware Resolution (v12.0): caminhar até .git real antes de cair em pastas-contentor (ex.: antigravity-projects)
+        _CONTAINER_DIRS = frozenset({"antigravity-projects", "projects", "repos", "github", "work", "workspace", "workspaces", "craft anything"})
+        if "/" in clean and not low.startswith(("http://", "https://")):
+            try:
+                from engram.core.git_scope import resolve_git_workspace
+
+                g_ws, _ = resolve_git_workspace(clean)
+                if g_ws and not _is_rejected_part(g_ws) and g_ws not in _CONTAINER_DIRS:
+                    from engram.core.utils import canonical_workspace_alias
+
+                    return canonical_workspace_alias(g_ws)
+            except Exception:
+                pass
+
+        # 2c. Evitar colapso em pastas-contentor (ex.: .../antigravity-projects/<repo>/...) mesmo em paths virtuais
+        m_container = re.search(
+            r"/(?:antigravity-projects|projects|repos|github|workspaces)/([^/]+)",
+            low,
+        )
+        if m_container:
+            proj_c = m_container.group(1)
+            if proj_c and not _is_rejected_part(proj_c) and proj_c not in _CONTAINER_DIRS:
+                from engram.core.utils import canonical_workspace_alias
+
+                return canonical_workspace_alias(proj_c)
+
         # 3. Se estiver dentro de scratch/<projeto>/..., extrair o nome do projeto raiz no scratch
         m_scratch = re.search(r"/antigravity/scratch/([^/]+)", low)
         if m_scratch:
@@ -997,14 +1031,24 @@ class BrainDB:
         source_agent: str = "system",
         trust_score: Optional[float] = None,
         human_locked: Optional[int] = None,
+        git_branch: str = "",
     ) -> Tuple[int, bool]:
         """
         Guarda ou atualiza um facto sem duplicar, classificando automaticamente a camada (tier),
-        aplicando a hierarquia de confiança Orbit ('Human Edits Always Win') e inferindo ligações causais.
+        aplicando a hierarquia de confiança Orbit ('Human Edits Always Win'), scoping Git-Branch
+        e inferindo ligações causais.
         Retorna (row_id, is_new).
         """
         topic = self.redact_secrets(self.strip_control_tags(topic.strip()))
         fact = self.redact_secrets(self.strip_control_tags(fact.strip()))
+        resolved_branch = str(git_branch or "").strip()[:80]
+        if not resolved_branch and ("/" in str(workspace or "") or "\\" in str(workspace or "")):
+            try:
+                from engram.core.git_scope import detect_git_branch
+
+                resolved_branch = detect_git_branch(str(workspace))[:80]
+            except Exception:
+                resolved_branch = ""
         ws = self.normalize_workspace(workspace) if ("/" in workspace or "\\" in workspace) else (workspace.strip().lower() or "global")
         importance = max(1, min(5, int(importance)))
         resolved_tier = tier or self.classify_memory_tier(category, topic, fact, tags)
@@ -1075,6 +1119,7 @@ class BrainDB:
                         source_agent = CASE WHEN ? = 1 THEN ? ELSE COALESCE(source_agent, ?) END,
                         trust_score = MAX(COALESCE(trust_score, 0.85), ?),
                         human_locked = MAX(COALESCE(human_locked, 0), ?),
+                        git_branch = CASE WHEN ? != '' THEN ? ELSE COALESCE(git_branch, '') END,
                         last_accessed = CURRENT_TIMESTAMP
                     WHERE id = ?;
                     """,
@@ -1092,6 +1137,8 @@ class BrainDB:
                         source_agent,
                         resolved_trust,
                         resolved_lock,
+                        resolved_branch,
+                        resolved_branch,
                         row_id,
                     ),
                 )
@@ -1099,8 +1146,8 @@ class BrainDB:
 
             cur = conn.execute(
                 """
-                INSERT INTO memories (topic, fact, workspace, category, tags, importance, tier, fact_hash, embedding_json, embedding_bq, source_agent, trust_score, human_locked, valid_from, last_accessed)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+                INSERT INTO memories (topic, fact, workspace, category, tags, importance, tier, fact_hash, embedding_json, embedding_bq, source_agent, trust_score, human_locked, git_branch, valid_from, last_accessed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
                 """,
                 (
                     topic,
@@ -1116,6 +1163,7 @@ class BrainDB:
                     source_agent,
                     resolved_trust,
                     resolved_lock,
+                    resolved_branch,
                 ),
             )
             new_id = int(cur.lastrowid)
@@ -1591,12 +1639,21 @@ class BrainDB:
         salience: str = "auto",
         recency: str = "auto",
         stop_threshold: Optional[float] = None,
+        git_branch: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Pesquisa Híbrida Jev-Mem System-1 + HippoRAG 2 PPR + 4-Way RRF + Ebbinghaus Retention:
         FTS5 BM25 + 128-D LSH / 128-Bit BQ Hamming + Personalized PageRank (memory_edges) +
-        Ebbinghaus Spaced-Reinforcement Forgetting Curve + Adaptive Stopping + Eixos GBrain.
+        Ebbinghaus Spaced-Reinforcement Forgetting Curve + Adaptive Stopping + Eixos GBrain + Branch Boost.
         """
+        active_branch = str(git_branch or "").strip().lower()
+        if not active_branch and workspace and ("/" in str(workspace) or "\\" in str(workspace)):
+            try:
+                from engram.core.git_scope import detect_git_branch
+
+                active_branch = detect_git_branch(str(workspace)).lower()
+            except Exception:
+                active_branch = ""
         ws = self.normalize_workspace(workspace)
         tokens = self.extract_search_tokens(query)
         jev_plan = self.jev_system1_route(query, ws)
@@ -1809,6 +1866,12 @@ class BrainDB:
                     if (ws != "global" and item["workspace"] == ws)
                     else (1.25 if is_transferable_global else 0.35)
                 )
+                item_branch = str(item.get("git_branch") or "").strip().lower()
+                if active_branch and item_branch:
+                    if item_branch == active_branch:
+                        ws_boost += 0.85
+                    elif item_branch not in ("main", "master"):
+                        ws_boost -= 0.45
                 imp_boost = float(item.get("importance", 3)) * 0.4
                 overlap_boost = overlap * 1.85
                 sem_boost = sem_sim * 4.8
@@ -2091,9 +2154,13 @@ class BrainDB:
         notes: str = "",
     ) -> None:
         ws = self.normalize_workspace(workspace) if ("/" in workspace or "\\" in workspace) else (workspace.strip().lower() or "global")
+        project = self.redact_secrets(self.strip_control_tags(project))
         goal = self.redact_secrets(self.strip_control_tags(goal))
+        status = self.redact_secrets(self.strip_control_tags(status))
+        stack = self.redact_secrets(self.strip_control_tags(stack))
         last_completed = self.redact_secrets(self.strip_control_tags(last_completed))
         next_tasks = self.redact_secrets(self.strip_control_tags(next_tasks))
+        key_files = self.redact_secrets(self.strip_control_tags(key_files))
         notes = self.redact_secrets(self.strip_control_tags(notes))
         with self._connect() as conn:
             conn.execute(

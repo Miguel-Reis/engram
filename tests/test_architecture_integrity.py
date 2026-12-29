@@ -56,7 +56,8 @@ def test_mcp_unified_search_facade_signature(isolated_db) -> None:
     )
     out = server.search_brain("Unified Search Facade", workspace="brain_mcp", mode="hybrid")
     assert "Unified Search Facade" in out
-    assert len(server.mcp._tools) == 35
+    assert len(server.mcp._tools) == 36
+    assert len(server.mcp.get_exposed_tool_schemas(profile="core")) == 8
 
 
 def test_frontend_zero_build_js_syntax() -> None:

@@ -394,12 +394,58 @@ def ensure_neural_tables(db: Any) -> Dict[str, Any]:
                 query TEXT DEFAULT '',
                 useful INTEGER NOT NULL,
                 source TEXT DEFAULT 'ui',
+                bm25_norm REAL,
+                neural_cosine REAL,
+                cross_score REAL,
+                ppr_score REAL,
+                rank_pos INTEGER DEFAULT -1,
+                has_real_features INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+        # Backward-compatible migration for pre-v11.3 databases
+        existing_fb_cols = {
+            str(r["name"])
+            for r in conn.execute("PRAGMA table_info(neural_feedback_log);").fetchall()
+        }
+        for col_name, col_def in (
+            ("bm25_norm", "REAL"),
+            ("neural_cosine", "REAL"),
+            ("cross_score", "REAL"),
+            ("ppr_score", "REAL"),
+            ("rank_pos", "INTEGER DEFAULT -1"),
+            ("has_real_features", "INTEGER DEFAULT 0"),
+        ):
+            if col_name not in existing_fb_cols:
+                conn.execute(f"ALTER TABLE neural_feedback_log ADD COLUMN {col_name} {col_def};")
+
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_neural_feedback_mem ON neural_feedback_log(memory_id);"
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS neural_retrieval_trace (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT DEFAULT '',
+                workspace TEXT DEFAULT 'all',
+                query TEXT DEFAULT '',
+                memory_id INTEGER NOT NULL,
+                bm25_norm REAL DEFAULT 0.0,
+                neural_cosine REAL DEFAULT 0.0,
+                cross_score REAL DEFAULT 0.0,
+                ppr_score REAL DEFAULT 0.0,
+                rank_pos INTEGER DEFAULT 0,
+                cited INTEGER DEFAULT 0,
                 created_at TEXT NOT NULL
             );
             """
         )
         conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_neural_feedback_mem ON neural_feedback_log(memory_id);"
+            "CREATE INDEX IF NOT EXISTS idx_neural_trace_conv ON neural_retrieval_trace(conversation_id, id DESC);"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_neural_trace_mem ON neural_retrieval_trace(memory_id, id DESC);"
         )
         conn.execute(
             """
@@ -1275,21 +1321,111 @@ class PersonalNeuralRanker:
         return inst
 
 
+def _compute_roc_auc(y_true: np.ndarray, y_prob: np.ndarray) -> float:
+    """Exact rank-based ROC-AUC (Mann-Whitney U) in pure NumPy."""
+    yt = np.asarray(y_true, dtype=np.float64).reshape(-1)
+    yp = np.asarray(y_prob, dtype=np.float64).reshape(-1)
+    pos_mask = yt >= 0.5
+    neg_mask = ~pos_mask
+    n_pos = int(np.sum(pos_mask))
+    n_neg = int(np.sum(neg_mask))
+    if n_pos == 0 or n_neg == 0:
+        return 0.5
+    order = np.argsort(yp, kind="mergesort")
+    sorted_scores = yp[order]
+    ranks = np.empty_like(sorted_scores, dtype=np.float64)
+    i = 0
+    n = len(sorted_scores)
+    while i < n:
+        j = i
+        while j + 1 < n and sorted_scores[j + 1] == sorted_scores[i]:
+            j += 1
+        avg_rank = 0.5 * (i + j) + 1.0
+        ranks[i : j + 1] = avg_rank
+        i = j + 1
+    inv_ranks = np.empty_like(ranks)
+    inv_ranks[order] = ranks
+    sum_pos_ranks = float(np.sum(inv_ranks[pos_mask]))
+    auc = (sum_pos_ranks - n_pos * (n_pos + 1) / 2.0) / float(n_pos * n_neg)
+    return round(max(0.0, min(1.0, auc)), 4)
+
+
+def _compute_real_query_doc_features(query: str, mem_dict: Dict[str, Any]) -> Dict[str, float]:
+    """Deterministically compute real query-document scores (zero random leakage)."""
+    q = (query or "").strip()
+    topic = str(mem_dict.get("topic") or "").strip()
+    fact = str(mem_dict.get("fact") or "").strip()
+    doc_text = f"{topic} {fact}".strip()
+    if not q or not doc_text:
+        return {"neural_cosine": 0.0, "bm25_norm": 0.0, "cross_score": 0.0, "ppr_score": 0.0}
+
+    q_toks = {t for t in re.findall(r"[a-zA-Z0-9_\u00C0-\u024F]{3,}", q.lower())}
+    d_toks = {t for t in re.findall(r"[a-zA-Z0-9_\u00C0-\u024F]{3,}", doc_text.lower())}
+    bm25_norm = (len(q_toks & d_toks) / max(1, len(q_toks))) if q_toks else 0.0
+    bm25_norm = max(0.0, min(1.0, float(bm25_norm)))
+
+    try:
+        mat, _, _ = encode_texts([q, doc_text[:600]], use_onnx=False)
+        cos = float(np.dot(mat[0], mat[1]))
+        cos = max(0.0, min(1.0, cos))
+    except Exception:
+        cos = bm25_norm
+
+    cross_sc = max(0.0, min(1.0, 0.58 * cos + 0.42 * bm25_norm))
+    return {
+        "neural_cosine": round(cos, 4),
+        "bm25_norm": round(bm25_norm, 4),
+        "cross_score": round(cross_sc, 4),
+        "ppr_score": float(mem_dict.get("ppr_score") or 0.0),
+    }
+
+
+def _stratified_train_val_split(
+    X: np.ndarray,
+    y: np.ndarray,
+    w: np.ndarray,
+    val_ratio: float = 0.20,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Deterministic stratified 80/20 split ensuring both classes appear in train and val."""
+    pos_idx = [i for i, v in enumerate(y) if v >= 0.5]
+    neg_idx = [i for i, v in enumerate(y) if v < 0.5]
+
+    def _split_class(idxs: List[int]) -> Tuple[List[int], List[int]]:
+        if len(idxs) < 2:
+            return idxs, []
+        n_val = max(1, int(round(len(idxs) * val_ratio)))
+        n_val = min(n_val, len(idxs) - 1)
+        # Evenly spaced indices for deterministic stratification without RNG leakage
+        step = len(idxs) / float(n_val)
+        val_set = {idxs[min(len(idxs) - 1, int(i * step))] for i in range(n_val)}
+        tr = [idx for idx in idxs if idx not in val_set]
+        va = [idx for idx in idxs if idx in val_set]
+        return tr, va
+
+    tr_p, va_p = _split_class(pos_idx)
+    tr_n, va_n = _split_class(neg_idx)
+    tr_idx = tr_p + tr_n
+    va_idx = va_p + va_n
+    if not va_idx:
+        va_idx = tr_idx
+    return X[tr_idx], y[tr_idx], w[tr_idx], X[va_idx], y[va_idx], w[va_idx]
+
+
 def _build_mlp_training_dataset(
     db: Any,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, List[int]]:
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, List[int], int]:
     """
-    Build labeled training set `(X, y, sample_weights, positive_mem_ids)` from `brain.db`:
-    - `neural_feedback_log` explicit labels (3x weight)
-    - high-salience active memories (`y = 1.0`)
-    - superseded/expired or untouched low-importance memories (`y = 0.0`)
-    - deterministic synthetic contrast samples if fresh DB has few rows
+    Build leakage-free labeled training set `(X, y, sample_weights, positive_mem_ids, real_feedback_count)`:
+    1. Real explicit (`ui`/`mcp`, 3x weight) and implicit (`implicit_citation`/`implicit_correction`, 2x weight)
+       feedback rows using their persisted real query-time scores (never `rng.uniform`).
+    2. Real contrastive self-retrieval vs hard-negative pairs computed from actual encoded memory
+       vectors and lexical overlap when `real_feedback_count < 30` (zero synthetic feature ranges).
     """
-    rng = np.random.default_rng(42)
     features: List[np.ndarray] = []
     labels: List[float] = []
     weights: List[float] = []
     pos_mem_ids: List[int] = []
+    real_feedback_count = 0
 
     with db._connect() as conn:
         deg_map: Dict[int, int] = {}
@@ -1300,129 +1436,158 @@ def _build_mlp_training_dataset(
 
         fb_rows = conn.execute(
             """
-            SELECT f.memory_id, f.useful, m.*
+            SELECT f.memory_id, f.query AS fb_query, f.useful, f.source AS fb_source,
+                   f.bm25_norm AS fb_bm25, f.neural_cosine AS fb_cos,
+                   f.cross_score AS fb_cross, f.ppr_score AS fb_ppr,
+                   COALESCE(f.has_real_features, 0) AS fb_has_real,
+                   m.*
             FROM neural_feedback_log f
             JOIN memories m ON m.id = f.memory_id
             ORDER BY f.id DESC
-            LIMIT 500;
+            LIMIT 600;
             """
         ).fetchall()
 
         mem_rows = conn.execute(
             """
             SELECT * FROM memories
+            WHERE superseded_by IS NULL AND (valid_to IS NULL OR valid_to = '')
             ORDER BY id DESC
-            LIMIT 1000;
+            LIMIT 160;
             """
         ).fetchall()
 
-    # 1. Explicit user feedback (3x weight)
+    # 1. Real logged feedback (explicit human & implicit citation RL)
     for r in fb_rows:
         d = v10._row_to_clean_dict(r)
         mid = int(d["id"])
         useful = int(r["useful"]) == 1
         d["causal_degree"] = deg_map.get(mid, 0)
+        if int(r["fb_has_real"] or 0) == 1 and r["fb_cos"] is not None:
+            d["neural_cosine"] = float(r["fb_cos"] or 0.0)
+            d["bm25_norm"] = float(r["fb_bm25"] or 0.0)
+            d["cross_score"] = float(r["fb_cross"] or 0.0)
+            d["ppr_score"] = float(r["fb_ppr"] or 0.0)
+        else:
+            q_txt = str(r["fb_query"] or "").strip() or str(d.get("topic") or "")
+            computed = _compute_real_query_doc_features(q_txt, d)
+            d.update(computed)
+
         if useful:
-            d["neural_cosine"] = float(rng.uniform(0.68, 0.94))
-            d["bm25_norm"] = float(rng.uniform(0.55, 0.92))
-            d["cross_score"] = float(rng.uniform(0.72, 0.96))
-            d["ppr_score"] = float(rng.uniform(0.10, 0.35))
             pos_mem_ids.append(mid)
             labels.append(1.0)
         else:
-            d["neural_cosine"] = float(rng.uniform(0.08, 0.36))
-            d["bm25_norm"] = float(rng.uniform(0.05, 0.40))
-            d["cross_score"] = float(rng.uniform(0.04, 0.28))
-            d["ppr_score"] = float(rng.uniform(0.0, 0.08))
             labels.append(0.0)
-        features.append(extract_ranking_features(d, target_workspace="all"))
-        weights.append(3.0)
+        features.append(extract_ranking_features(d, target_workspace=str(d.get("workspace") or "all")))
+        fb_src = str(r["fb_source"] or "ui").lower()
+        weights.append(3.0 if fb_src in ("ui", "mcp", "human") else 2.0)
+        real_feedback_count += 1
 
-    # 2. Implicit supervision from DB salience & temporal status
-    pos_count = sum(1 for y_val in labels if y_val >= 0.5)
-    neg_count = sum(1 for y_val in labels if y_val < 0.5)
+    # 2. Deterministic real contrastive self-query vs hard-negative pairs (only when real feedback < 30)
+    if real_feedback_count < 30:
+        clean_mems: List[Dict[str, Any]] = []
+        seen_topics: set[str] = set()
+        for r in mem_rows:
+            d = v10._row_to_clean_dict(r)
+            t_low = str(d.get("topic") or "").strip().lower()
+            f_txt = str(d.get("fact") or "").strip()
+            if len(t_low) < 4 or len(f_txt) < 8 or t_low in seen_topics:
+                continue
+            seen_topics.add(t_low)
+            d["causal_degree"] = deg_map.get(int(d["id"]), 0)
+            clean_mems.append(d)
+            if len(clean_mems) >= 80:
+                break
 
-    for r in mem_rows:
-        d = v10._row_to_clean_dict(r)
-        mid = int(d["id"])
-        d["causal_degree"] = deg_map.get(mid, 0)
-        is_sup = (d.get("superseded_by") is not None) or bool(str(d.get("valid_to") or "").strip())
-        imp = int(d.get("importance") or 3)
-        acc = int(d.get("access_count") or 0)
-        h_lock = int(d.get("human_locked") or 0)
-        cat = str(d.get("category") or "").lower()
+        if len(clean_mems) >= 2:
+            q_texts = [f"{m['topic']} {str(m.get('tags') or '')}".strip() for m in clean_mems]
+            d_texts = [f"{m['topic']} {m['fact']}"[:500] for m in clean_mems]
+            q_mat, _, _ = encode_texts(q_texts, use_onnx=False)
+            d_mat, _, _ = encode_texts(d_texts, use_onnx=False)
+            sim_mat = np.clip(q_mat @ d_mat.T, 0.0, 1.0)
 
-        if (not is_sup) and (h_lock == 1 or imp >= 8 or acc >= 3 or cat in _CANONICAL_CATEGORIES):
-            d["neural_cosine"] = float(rng.uniform(0.58, 0.92))
-            d["bm25_norm"] = float(rng.uniform(0.45, 0.88))
-            d["cross_score"] = float(rng.uniform(0.62, 0.95))
-            d["ppr_score"] = float(rng.uniform(0.08, 0.30))
-            features.append(extract_ranking_features(d, target_workspace="all"))
-            labels.append(1.0)
+            q_tok_sets = [
+                {t for t in re.findall(r"[a-zA-Z0-9_\u00C0-\u024F]{3,}", qt.lower())}
+                for qt in q_texts
+            ]
+            d_tok_sets = [
+                {t for t in re.findall(r"[a-zA-Z0-9_\u00C0-\u024F]{3,}", dt.lower())}
+                for dt in d_texts
+            ]
+
+            n_m = len(clean_mems)
+            for i in range(n_m):
+                m_pos = dict(clean_mems[i])
+                ws_i = str(m_pos.get("workspace") or "all")
+                cos_pos = float(sim_mat[i, i])
+                bm_pos = (len(q_tok_sets[i] & d_tok_sets[i]) / max(1, len(q_tok_sets[i]))) if q_tok_sets[i] else 0.0
+                cross_pos = max(0.0, min(1.0, 0.58 * cos_pos + 0.42 * bm_pos))
+                m_pos["neural_cosine"] = round(cos_pos, 4)
+                m_pos["bm25_norm"] = round(bm_pos, 4)
+                m_pos["cross_score"] = round(cross_pos, 4)
+                m_pos["ppr_score"] = 0.0
+                features.append(extract_ranking_features(m_pos, target_workspace=ws_i))
+                labels.append(1.0)
+                weights.append(1.0)
+                pos_mem_ids.append(int(m_pos["id"]))
+
+                # Pick a genuine semi-hard negative (lowest lexical overlap, non-identical topic)
+                best_neg_j = (i + n_m // 2) % n_m
+                best_neg_ov = 999.0
+                for step in range(1, min(n_m, 12)):
+                    cand_j = (i + step * 3) % n_m
+                    if cand_j == i:
+                        continue
+                    ov = len(q_tok_sets[i] & d_tok_sets[cand_j]) / max(1, len(q_tok_sets[i]))
+                    if ov < best_neg_ov:
+                        best_neg_ov = ov
+                        best_neg_j = cand_j
+                        if ov == 0.0:
+                            break
+
+                m_neg = dict(clean_mems[best_neg_j])
+                cos_neg = float(sim_mat[i, best_neg_j])
+                bm_neg = (len(q_tok_sets[i] & d_tok_sets[best_neg_j]) / max(1, len(q_tok_sets[i]))) if q_tok_sets[i] else 0.0
+                cross_neg = max(0.0, min(1.0, 0.58 * cos_neg + 0.42 * bm_neg))
+                m_neg["neural_cosine"] = round(cos_neg, 4)
+                m_neg["bm25_norm"] = round(bm_neg, 4)
+                m_neg["cross_score"] = round(cross_neg, 4)
+                m_neg["ppr_score"] = 0.0
+                features.append(extract_ranking_features(m_neg, target_workspace=ws_i))
+                labels.append(0.0)
+                weights.append(1.0)
+
+    # 3. Deterministic exemplar fallback ONLY for completely empty test DBs (< 4 total rows)
+    if len(features) < 6:
+        ex_pairs = [
+            ("database architecture migration", "design scalable multi-tenant database architecture and system boundaries", 1.0),
+            ("fix crash traceback exception", "debug crash traceback exception error failing unit test", 1.0),
+            ("audit JWT security XSS", "audit authentication JWT OAuth2 RBAC SQL injection XSS vulnerability", 1.0),
+            ("dashboard CSS modal theme", "build responsive dashboard UI layout modal CSS theme component", 1.0),
+            ("database architecture migration", "build responsive dashboard UI layout modal CSS theme component", 0.0),
+            ("fix crash traceback exception", "what port does the local server run on", 0.0),
+            ("audit JWT security XSS", "style interactive frontend chart button animation dark mode", 0.0),
+            ("dashboard CSS modal theme", "debug crash traceback exception error failing unit test", 0.0),
+        ]
+        for q_ex, d_ex, y_ex in ex_pairs:
+            syn_mem = {
+                "topic": d_ex[:40],
+                "fact": d_ex,
+                "workspace": "global",
+                "category": "architecture" if y_ex >= 0.5 else "general",
+                "importance": 6 if y_ex >= 0.5 else 3,
+                "access_count": 1 if y_ex >= 0.5 else 0,
+                "causal_degree": 1 if y_ex >= 0.5 else 0,
+            }
+            syn_mem.update(_compute_real_query_doc_features(q_ex, syn_mem))
+            features.append(extract_ranking_features(syn_mem, target_workspace="global"))
+            labels.append(y_ex)
             weights.append(1.0)
-            pos_mem_ids.append(mid)
-            pos_count += 1
-        elif is_sup or (imp <= 4 and acc == 0):
-            d["neural_cosine"] = float(rng.uniform(0.05, 0.32))
-            d["bm25_norm"] = float(rng.uniform(0.05, 0.38))
-            d["cross_score"] = float(rng.uniform(0.03, 0.25))
-            d["ppr_score"] = float(rng.uniform(0.0, 0.06))
-            features.append(extract_ranking_features(d, target_workspace="all"))
-            labels.append(0.0)
-            weights.append(1.0)
-            neg_count += 1
-
-    # 3. Ensure balanced synthetic contrast samples for fresh / sparse DBs
-    while pos_count < 12:
-        vec = np.array(
-            [
-                rng.uniform(0.62, 0.95),
-                rng.uniform(0.50, 0.92),
-                rng.uniform(0.15, 0.65),
-                rng.uniform(0.70, 1.00),
-                rng.uniform(0.30, 0.90),
-                rng.uniform(0.65, 1.00),
-                float(rng.choice([0.0, 1.0])),
-                1.0,
-                float(rng.choice([0.0, 1.0])),
-                rng.uniform(0.15, 0.75),
-                1.0,
-                rng.uniform(0.68, 0.97),
-            ],
-            dtype=np.float32,
-        )
-        features.append(vec)
-        labels.append(1.0)
-        weights.append(1.0)
-        pos_count += 1
-
-    while neg_count < 12:
-        vec = np.array(
-            [
-                rng.uniform(0.04, 0.34),
-                rng.uniform(0.02, 0.38),
-                rng.uniform(0.00, 0.12),
-                rng.uniform(0.10, 0.40),
-                rng.uniform(0.00, 0.10),
-                rng.uniform(0.10, 0.55),
-                0.0,
-                float(rng.choice([0.0, 1.0])),
-                0.0,
-                rng.uniform(0.00, 0.15),
-                float(rng.choice([0.0, 1.0])),
-                rng.uniform(0.02, 0.28),
-            ],
-            dtype=np.float32,
-        )
-        features.append(vec)
-        labels.append(0.0)
-        weights.append(1.0)
-        neg_count += 1
 
     X = np.vstack(features).astype(np.float32)
     y = np.asarray(labels, dtype=np.float32)
     w = np.asarray(weights, dtype=np.float32)
-    return X, y, w, list(dict.fromkeys(pos_mem_ids))
+    return X, y, w, list(dict.fromkeys(pos_mem_ids)), real_feedback_count
 
 
 def _apply_hebbian_edge_sync(db: Any, positive_mem_ids: List[int]) -> int:
@@ -1488,21 +1653,27 @@ def train_personal_neural_ranker(
     hebbian_sync: bool = True,
 ) -> Dict[str, Any]:
     """
-    Train the Personal 2-Layer Neural MLP (`12 -> 24 -> 12 -> 1`) on `brain.db`
-    feedback and salience signals, persist weights + metrics to `neural_model_state`,
-    and optionally perform Hebbian edge strengthening.
+    Train the Personal 2-Layer Neural MLP (`12 -> 24 -> 12 -> 1`) on leakage-free
+    real feedback + contrastive self-retrieval pairs with an 80/20 stratified hold-out
+    validation split, honest ROC-AUC gating (`live_rl` vs `contrastive_prior`),
+    and optional Hebbian edge strengthening.
     """
     ensure_neural_tables(db)
     t0 = time.perf_counter()
 
-    X, y, w, pos_ids = _build_mlp_training_dataset(db)
+    X, y, w, pos_ids, real_fb_count = _build_mlp_training_dataset(db)
+    X_tr, y_tr, w_tr, X_va, y_va, _ = _stratified_train_val_split(X, y, w, val_ratio=0.20)
 
-    # Continue from existing weights if already trained, or fresh deterministic init
+    # Continue from existing weights ONLY if they belong to the leakage-free v11.3+ lineage
     model: Optional[PersonalNeuralRanker] = None
     prev_epochs_total = 0
     with db._connect() as conn:
         prev_state = _get_state_json(conn, "personal_mlp", None)
-    if isinstance(prev_state, dict) and "weights" in prev_state:
+    if (
+        isinstance(prev_state, dict)
+        and "weights" in prev_state
+        and str(prev_state.get("model_version") or "").startswith("engram_mlp_v11.3")
+    ):
         try:
             model = PersonalNeuralRanker.from_dict(prev_state["weights"])
             prev_epochs_total = int(prev_state.get("epochs_total") or 0)
@@ -1511,22 +1682,47 @@ def train_personal_neural_ranker(
     if model is None:
         model = PersonalNeuralRanker(seed=42, use_prior=False)
 
-    fit_res = model.fit(X, y, sample_weights=w, epochs=epochs, lr=lr, weight_decay=1e-4)
+    fit_res = model.fit(X_tr, y_tr, sample_weights=w_tr, epochs=epochs, lr=lr, weight_decay=1e-4)
+
+    # Evaluate honestly on unseen hold-out split
+    val_probs = model.forward(X_va)
+    eps_clip = 1e-7
+    vp_clip = np.clip(val_probs, eps_clip, 1.0 - eps_clip)
+    val_bce = -(y_va * np.log(vp_clip) + (1.0 - y_va) * np.log(1.0 - vp_clip))
+    val_loss = round(float(np.mean(val_bce)), 6)
+    val_acc = round(float(np.mean((val_probs >= 0.5).astype(np.float32) == y_va)), 4)
+    val_auc = _compute_roc_auc(y_va, val_probs)
+
+    # Gate live RL blend weight strictly on real feedback volume + hold-out AUC
+    is_live_rl = bool(real_fb_count >= 30 and val_auc >= 0.65)
+    calibration_mode = "live_rl" if is_live_rl else "contrastive_prior"
+    mlp_blend_weight = 0.50 if is_live_rl else 0.15
 
     hebbian_updated = _apply_hebbian_edge_sync(db, pos_ids) if hebbian_sync else 0
 
     now_iso = _utc_now_iso()
     epochs_total = prev_epochs_total + int(epochs)
     state_payload = {
-        "model_version": "engram_mlp_v11.0",
+        "model_version": "engram_mlp_v11.3_leakfree",
         "architecture": "12->24(ReLU)->12(ReLU)->1(Sigmoid)",
+        "calibration_mode": calibration_mode,
+        "mlp_blend_weight": mlp_blend_weight,
+        "synthetic_leakage_removed": True,
+        "real_feedback_count": real_fb_count,
+        "min_feedback_for_live_rl": 30,
         "params_count": model.params_count,
         "epochs_total": epochs_total,
         "last_epochs": int(epochs),
         "samples_count": int(X.shape[0]),
+        "train_samples": int(X_tr.shape[0]),
+        "val_samples": int(X_va.shape[0]),
         "initial_loss": fit_res["initial_loss"],
         "final_loss": fit_res["final_loss"],
-        "accuracy": fit_res["accuracy"],
+        "train_accuracy": fit_res["accuracy"],
+        "val_loss": val_loss,
+        "val_accuracy": val_acc,
+        "val_auc": val_auc,
+        "accuracy": val_acc,
         "loss_history": fit_res["loss_history"],
         "feature_importances": fit_res["feature_importances"],
         "hebbian_edges_updated": hebbian_updated,
@@ -1546,9 +1742,18 @@ def train_personal_neural_ranker(
         "epochs": int(epochs),
         "epochs_total": epochs_total,
         "samples_count": int(X.shape[0]),
+        "train_samples": int(X_tr.shape[0]),
+        "val_samples": int(X_va.shape[0]),
+        "real_feedback_count": real_fb_count,
+        "calibration_mode": calibration_mode,
+        "mlp_blend_weight": mlp_blend_weight,
+        "synthetic_leakage_removed": True,
         "initial_loss": fit_res["initial_loss"],
         "final_loss": fit_res["final_loss"],
-        "accuracy": fit_res["accuracy"],
+        "val_loss": val_loss,
+        "val_accuracy": val_acc,
+        "val_auc": val_auc,
+        "accuracy": val_acc,
         "loss_history": fit_res["loss_history"],
         "feature_importances": fit_res["feature_importances"],
         "hebbian_edges_updated": hebbian_updated,
@@ -1557,7 +1762,7 @@ def train_personal_neural_ranker(
     }
 
 
-def _load_or_default_mlp(db: Any) -> Tuple[PersonalNeuralRanker, bool]:
+def _load_or_default_mlp(db: Any) -> Tuple[PersonalNeuralRanker, bool, Dict[str, Any]]:
     db_key = os.path.abspath(str(getattr(db, "db_path", "default")))
     with db._connect() as conn:
         state = _get_state_json(conn, "personal_mlp", None)
@@ -1565,10 +1770,10 @@ def _load_or_default_mlp(db: Any) -> Tuple[PersonalNeuralRanker, bool]:
         try:
             model = PersonalNeuralRanker.from_dict(state["weights"])
             _MLP_CACHE[db_key] = (time.monotonic(), model)
-            return model, True
+            return model, True, state
         except Exception:
             pass
-    return PersonalNeuralRanker(seed=42, use_prior=True), False
+    return PersonalNeuralRanker(seed=42, use_prior=True), False, {}
 
 
 def score_candidates_mlp(
@@ -1578,18 +1783,27 @@ def score_candidates_mlp(
 ) -> List[Dict[str, Any]]:
     """
     Run vectorized NumPy forward pass through the Personal 2-Layer MLP
-    and annotate each candidate with `mlp_score` and `final_neural_score`.
+    with honest calibration gating (`live_rl` vs `contrastive_prior`).
     """
     ensure_neural_tables(db)
     if not candidates:
         return []
 
-    model, is_trained = _load_or_default_mlp(db)
+    model, is_trained, mlp_state = _load_or_default_mlp(db)
+    cal_mode = str(mlp_state.get("calibration_mode") or ("contrastive_prior" if is_trained else "untrained_prior"))
+    blend_w = float(mlp_state.get("mlp_blend_weight") or (0.15 if is_trained else 0.10))
+    if cal_mode != "live_rl":
+        blend_w = min(blend_w, 0.20)
+
     feat_mat = np.vstack(
         [extract_ranking_features(c, target_workspace=target_workspace) for c in candidates]
     ).astype(np.float32)
 
     mlp_preds = model.forward(feat_mat)
+
+    rem = max(0.0, 1.0 - blend_w)
+    cross_w = round(rem * 0.65, 4)
+    cos_w = round(rem * 0.35, 4)
 
     out: List[Dict[str, Any]] = []
     for idx, cand in enumerate(candidates):
@@ -1598,15 +1812,12 @@ def score_candidates_mlp(
         cross_sc = float(item.get("cross_score") or 0.0)
         cos_sc = max(0.0, float(item.get("neural_cosine") or 0.0))
 
-        # Blend trained MLP score cleanly with direct semantic & cross-encoder signals
-        if is_trained:
-            final_sc = 0.55 * mlp_sc + 0.30 * cross_sc + 0.15 * cos_sc
-        else:
-            final_sc = 0.40 * mlp_sc + 0.35 * cross_sc + 0.25 * cos_sc
+        final_sc = blend_w * mlp_sc + cross_w * cross_sc + cos_w * cos_sc
 
         item["mlp_score"] = round(mlp_sc, 4)
         item["final_neural_score"] = round(final_sc, 4)
         item["mlp_trained"] = is_trained
+        item["mlp_calibration_mode"] = cal_mode
         out.append(item)
 
     out.sort(
@@ -1620,36 +1831,279 @@ def score_candidates_mlp(
     return out
 
 
+def record_injection_trace(
+    db: Any,
+    conversation_id: str,
+    workspace: str,
+    query: str,
+    memories: List[Dict[str, Any]],
+) -> int:
+    """Persist real query-time retrieval features of injected memories for Implicit Citation RL."""
+    ensure_neural_tables(db)
+    if not memories:
+        return 0
+    cid = str(conversation_id or "default")[:120]
+    ws = _norm_ws(db, workspace)
+    q_txt = str(query or "")[:400]
+    now_iso = _utc_now_iso()
+    rows_to_insert: List[Tuple[Any, ...]] = []
+    for rank_idx, m in enumerate(memories[:12]):
+        mid = int(m.get("id") or 0)
+        if mid <= 0:
+            continue
+        rows_to_insert.append(
+            (
+                cid,
+                ws,
+                q_txt,
+                mid,
+                float(m.get("bm25_norm") or m.get("score") or 0.0),
+                float(m.get("neural_cosine") or m.get("semantic_similarity") or 0.0),
+                float(m.get("cross_score") or m.get("final_neural_score") or 0.0),
+                float(m.get("ppr_score") or 0.0),
+                rank_idx,
+                0,
+                now_iso,
+            )
+        )
+    if not rows_to_insert:
+        return 0
+    with db._connect() as conn:
+        conn.executemany(
+            """
+            INSERT INTO neural_retrieval_trace
+                (conversation_id, workspace, query, memory_id, bm25_norm, neural_cosine, cross_score, ppr_score, rank_pos, cited, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            rows_to_insert,
+        )
+        # Keep ring buffer compact (max 2,000 rows)
+        conn.execute(
+            """
+            DELETE FROM neural_retrieval_trace
+            WHERE id NOT IN (SELECT id FROM neural_retrieval_trace ORDER BY id DESC LIMIT 2000);
+            """
+        )
+    return len(rows_to_insert)
+
+
+def evaluate_implicit_citations(
+    db: Any,
+    conversation_id: str,
+    workspace: str,
+    assistant_text: str,
+    modified_files: Optional[List[str]] = None,
+    is_user_correction: bool = False,
+) -> Dict[str, Any]:
+    """
+    Citation-Based Implicit RL (v11.4):
+    Compare the memories injected in the latest turn of `conversation_id` against
+    what the assistant actually cited, referenced, or edited during the turn.
+    Logs real query-time feature snapshots to `neural_feedback_log`.
+    """
+    ensure_neural_tables(db)
+    cid = str(conversation_id or "default")[:120]
+    mod_set = {os.path.basename(str(f)).lower() for f in (modified_files or []) if f}
+    body_low = (assistant_text or "").lower()
+    body_toks = {t for t in re.findall(r"[a-zA-Z0-9_\u00C0-\u024F]{4,}", body_low)}
+
+    cited_ids: List[int] = []
+    negative_ids: List[int] = []
+    pending_feedback: List[Tuple[int, bool, str, str, Dict[str, Any]]] = []
+    _GENERIC_CITE_TOKENS = {
+        "ficheiro", "file", "rule", "regra", "projeto", "workspace", "memory", "engram",
+        "module", "architecture", "component", "service", "system", "handler", "config",
+        "update", "design", "notes", "pipeline", "manager", "engine", "helper",
+    }
+
+    with db._connect() as conn:
+        trace_rows = conn.execute(
+            """
+            SELECT t.id AS trace_id, t.memory_id, t.query, t.bm25_norm, t.neural_cosine,
+                   t.cross_score, t.ppr_score, t.rank_pos, t.cited,
+                   m.topic, m.fact, m.tags
+            FROM neural_retrieval_trace t
+            JOIN memories m ON m.id = t.memory_id
+            WHERE t.conversation_id = ? AND t.cited = 0
+            ORDER BY t.id DESC
+            LIMIT 12;
+            """,
+            (cid,),
+        ).fetchall()
+
+        for tr in trace_rows:
+            mid = int(tr["memory_id"])
+            topic_str = str(tr["topic"] or "").lower()
+            fact_str = str(tr["fact"] or "").lower()
+            topic_toks = {
+                t
+                for t in re.findall(r"[a-zA-Z0-9_\u00C0-\u024F]{4,}", topic_str)
+                if t not in _GENERIC_CITE_TOKENS
+            }
+            file_hit = any(mf and (mf in topic_str or mf in fact_str) for mf in mod_set)
+            token_overlap = len(topic_toks & body_toks)
+            overlap_ratio = (token_overlap / max(1, len(topic_toks))) if topic_toks else 0.0
+            id_hit = f"#{mid}" in body_low
+            is_cited = bool(
+                file_hit
+                or id_hit
+                or (len(topic_toks) >= 2 and token_overlap >= 2 and overlap_ratio >= 0.65)
+                or (len(topic_toks) == 1 and token_overlap == 1 and next(iter(topic_toks)) in body_low)
+            )
+
+            snap = {
+                "bm25_norm": float(tr["bm25_norm"] or 0.0),
+                "neural_cosine": float(tr["neural_cosine"] or 0.0),
+                "cross_score": float(tr["cross_score"] or 0.0),
+                "ppr_score": float(tr["ppr_score"] or 0.0),
+                "rank_pos": int(tr["rank_pos"] or 0),
+            }
+            if is_cited:
+                conn.execute("UPDATE neural_retrieval_trace SET cited = 1 WHERE id = ?;", (int(tr["trace_id"]),))
+                cited_ids.append(mid)
+                pending_feedback.append((mid, True, str(tr["query"] or ""), "implicit_citation", snap))
+            elif is_user_correction and int(tr["rank_pos"] or 99) <= 2:
+                negative_ids.append(mid)
+                pending_feedback.append((mid, False, str(tr["query"] or ""), "implicit_correction", snap))
+
+    # Write feedback outside the outer transaction to prevent SQLite self-lock
+    for mid, is_useful, q_val, src_val, snap_val in pending_feedback:
+        record_neural_feedback(
+            db,
+            memory_id=mid,
+            useful=is_useful,
+            query=q_val,
+            source=src_val,
+            feature_snapshot=snap_val,
+        )
+
+    return {
+        "ok": True,
+        "conversation_id": cid,
+        "workspace": workspace,
+        "checked": len(trace_rows),
+        "cited_count": len(cited_ids),
+        "cited_ids": cited_ids,
+        "negative_count": len(negative_ids),
+    }
+
+
+def get_memory_utilization_stats(db: Any, workspace: str = "all") -> Dict[str, Any]:
+    """Compute real Memory Utilization % from `neural_retrieval_trace` and implicit RL logs."""
+    ensure_neural_tables(db)
+    ws = _norm_ws(db, workspace)
+    with db._connect() as conn:
+        if ws == "all":
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS total,
+                       SUM(CASE WHEN cited = 1 THEN 1 ELSE 0 END) AS cited
+                FROM neural_retrieval_trace;
+                """
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS total,
+                       SUM(CASE WHEN cited = 1 THEN 1 ELSE 0 END) AS cited
+                FROM neural_retrieval_trace
+                WHERE workspace = ?;
+                """,
+                (ws,),
+            ).fetchone()
+        imp_row = conn.execute(
+            """
+            SELECT SUM(CASE WHEN source = 'implicit_citation' THEN 1 ELSE 0 END) AS imp_pos,
+                   SUM(CASE WHEN source = 'implicit_correction' THEN 1 ELSE 0 END) AS imp_neg
+            FROM neural_feedback_log;
+            """
+        ).fetchone()
+    total = int(row["total"] or 0) if row else 0
+    cited = int(row["cited"] or 0) if row else 0
+    util_pct = round((cited / total) * 100.0, 1) if total > 0 else 0.0
+    return {
+        "total_injections": total,
+        "cited_injections": cited,
+        "utilization_pct": util_pct,
+        "implicit_rl_pos": int(imp_row["imp_pos"] or 0) if imp_row else 0,
+        "implicit_rl_neg": int(imp_row["imp_neg"] or 0) if imp_row else 0,
+    }
+
+
 def record_neural_feedback(
     db: Any,
     memory_id: int,
     useful: bool = True,
     query: str = "",
     source: str = "ui",
+    feature_snapshot: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Log explicit user thumbs-up (`useful=True`) or thumbs-down (`useful=False`)
-    into `neural_feedback_log`, gently adjusting memory salience in `memories`.
+    Log explicit (`ui`/`mcp`) or implicit (`implicit_citation`/`implicit_correction`)
+    feedback into `neural_feedback_log` WITH real query-time retrieval features.
     """
     ensure_neural_tables(db)
     mid = int(memory_id)
     useful_int = 1 if useful else 0
     now_iso = _utc_now_iso()
+    q_clean = (query or "").strip()[:500]
 
     with db._connect() as conn:
         mem_row = conn.execute(
-            "SELECT id, importance, access_count, COALESCE(human_locked, 0) AS human_locked FROM memories WHERE id = ?;",
+            "SELECT id, topic, fact, workspace, importance, access_count, COALESCE(human_locked, 0) AS human_locked FROM memories WHERE id = ?;",
             (mid,),
         ).fetchone()
         if mem_row is None:
             return {"ok": False, "error": f"Memory #{mid} not found", "memory_id": mid}
 
+        # Resolve real query-time features: explicit snapshot > recent retrieval trace > deterministic computation
+        snap = dict(feature_snapshot) if isinstance(feature_snapshot, dict) else {}
+        if not snap:
+            tr_row = conn.execute(
+                """
+                SELECT bm25_norm, neural_cosine, cross_score, ppr_score, rank_pos, query
+                FROM neural_retrieval_trace
+                WHERE memory_id = ?
+                ORDER BY id DESC
+                LIMIT 1;
+                """,
+                (mid,),
+            ).fetchone()
+            if tr_row is not None:
+                snap = {
+                    "bm25_norm": float(tr_row["bm25_norm"] or 0.0),
+                    "neural_cosine": float(tr_row["neural_cosine"] or 0.0),
+                    "cross_score": float(tr_row["cross_score"] or 0.0),
+                    "ppr_score": float(tr_row["ppr_score"] or 0.0),
+                    "rank_pos": int(tr_row["rank_pos"] if tr_row["rank_pos"] is not None else -1),
+                }
+                if not q_clean and tr_row["query"]:
+                    q_clean = str(tr_row["query"])[:500]
+            else:
+                snap = _compute_real_query_doc_features(
+                    q_clean or str(mem_row["topic"] or ""),
+                    dict(mem_row),
+                )
+                snap["rank_pos"] = -1
+
         conn.execute(
             """
-            INSERT INTO neural_feedback_log (memory_id, query, useful, source, created_at)
-            VALUES (?, ?, ?, ?, ?);
+            INSERT INTO neural_feedback_log
+                (memory_id, query, useful, source, bm25_norm, neural_cosine, cross_score, ppr_score, rank_pos, has_real_features, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?);
             """,
-            (mid, (query or "")[:500], useful_int, (source or "ui")[:64], now_iso),
+            (
+                mid,
+                q_clean,
+                useful_int,
+                (source or "ui")[:64],
+                float(snap.get("bm25_norm") or 0.0),
+                float(snap.get("neural_cosine") or 0.0),
+                float(snap.get("cross_score") or 0.0),
+                float(snap.get("ppr_score") or 0.0),
+                int(snap.get("rank_pos") if snap.get("rank_pos") is not None else -1),
+                now_iso,
+            ),
         )
 
         if useful:
@@ -1662,7 +2116,7 @@ def record_neural_feedback(
                 """,
                 (mid,),
             )
-        elif int(mem_row["human_locked"] or 0) == 0:
+        elif int(mem_row["human_locked"] or 0) == 0 and source in ("ui", "mcp", "human"):
             conn.execute(
                 """
                 UPDATE memories
@@ -1689,6 +2143,7 @@ def record_neural_feedback(
         "ok": True,
         "memory_id": mid,
         "useful": bool(useful),
+        "has_real_features": True,
         "importance": int(mem_after["importance"] or 3),
         "access_count": int(mem_after["access_count"] or 0),
         "feedback_total": int(stats["total"] or 0),
@@ -1790,7 +2245,8 @@ def _get_correction_centroids() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.
 def classify_neural_correction(text: str, threshold: float = 0.42) -> Dict[str, Any]:
     """
     Detect bilingual (PT-PT + EN) user corrections / rule-preferences semantically
-    by comparing centroid + nearest-prototype similarity against Correction vs Neutral Query heads.
+    by comparing centroid + nearest-prototype similarity against Correction vs Neutral Query heads,
+    protected by a deterministic Precision Gate rejecting casual approvals and questions.
     """
     clean = (text or "").strip()
     c_pos, c_neg, pos_mat, neg_mat, backend_model = _get_correction_centroids()
@@ -1801,6 +2257,38 @@ def classify_neural_correction(text: str, threshold: float = 0.42) -> Dict[str, 
             "correction_prob": 0.0,
             "similarity": 0.0,
             "margin": 0.0,
+            "backend": backend_model,
+        }
+
+    # Precision Gate (v11.3): reject questions & bare chat approvals before cosine scoring
+    low = clean.lower()
+    _has_strong_normative = bool(
+        re.search(
+            r"\b(?:nunca|sempre|evita|prefiro|prefere|regra|deixa\s+de|a\s+partir\s+de\s+agora|"
+            r"never|always|avoid|prefer|must|from\s+now\s+on|stop\s+doing|don['’]?t\s+use|do\s+not\s+use)\b",
+            low,
+        )
+    )
+    _is_question = low.endswith("?") or bool(
+        re.match(
+            r"^(?:o\s+que|qual|quais|como|onde|porqu[eê]|posso|se\s+der|achas\s+que|what|how|why|where|can\s+i|could\s+you)\b",
+            low,
+        )
+    )
+    _is_casual_approval = bool(
+        re.match(
+            r"^(?:sim|ok|okay|certo|claro|avan[çc]a|podes\s+avan[çc]ar|faz\s+isso|faz\s+o\s+que\s+achares|yes|go\s+ahead|proceed)\b",
+            low,
+        )
+    )
+    if (_is_question or _is_casual_approval) and not _has_strong_normative:
+        return {
+            "ok": True,
+            "is_correction": False,
+            "correction_prob": 0.05,
+            "similarity": 0.0,
+            "margin": -0.5,
+            "rejected_reason": "question_or_casual_approval",
             "backend": backend_model,
         }
 
@@ -1819,7 +2307,10 @@ def classify_neural_correction(text: str, threshold: float = 0.42) -> Dict[str, 
     # Calibrated probability combining centroid+prototype margin and threshold exceedance
     logit = margin * 12.0 + (sim_pos - float(threshold)) * 4.5
     corr_prob = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, logit))))
-    is_corr = bool((sim_pos >= float(threshold) and margin > 0.01) or (margin >= 0.05 and corr_prob >= 0.55))
+    is_corr = bool(
+        ((sim_pos >= float(threshold) and margin > 0.02) or (margin >= 0.06 and corr_prob >= 0.60))
+        and (_has_strong_normative or corr_prob >= 0.78)
+    )
 
     return {
         "ok": True,
@@ -2083,6 +2574,11 @@ def get_neural_cortex_status(db: Any, workspace: str = "all") -> Dict[str, Any]:
         "trained": mlp_trained,
         "ready": mlp_trained,
         "model_version": (mlp_state or {}).get("model_version", "untrained_prior"),
+        "calibration_mode": (mlp_state or {}).get("calibration_mode", "untrained_prior"),
+        "mlp_blend_weight": (mlp_state or {}).get("mlp_blend_weight", 0.10),
+        "synthetic_leakage_removed": bool((mlp_state or {}).get("synthetic_leakage_removed", True)),
+        "real_feedback_count": int((mlp_state or {}).get("real_feedback_count", fb_total)),
+        "min_feedback_for_live_rl": int((mlp_state or {}).get("min_feedback_for_live_rl", 30)),
         "architecture": "12->24(ReLU)->12(ReLU)->1(Sigmoid)",
         "params_count": (mlp_state or {}).get("params_count", PersonalNeuralRanker(use_prior=False).params_count),
         "epochs_total": epochs_tot,
@@ -2090,6 +2586,9 @@ def get_neural_cortex_status(db: Any, workspace: str = "all") -> Dict[str, Any]:
         "samples_count": int((mlp_state or {}).get("samples_count", 0)),
         "initial_loss": (mlp_state or {}).get("initial_loss"),
         "final_loss": (mlp_state or {}).get("final_loss"),
+        "val_loss": (mlp_state or {}).get("val_loss"),
+        "val_accuracy": (mlp_state or {}).get("val_accuracy"),
+        "val_auc": (mlp_state or {}).get("val_auc"),
         "accuracy": (mlp_state or {}).get("accuracy"),
         "loss_history": loss_hist,
         "feature_importances": feat_imp,
@@ -2100,6 +2599,7 @@ def get_neural_cortex_status(db: Any, workspace: str = "all") -> Dict[str, Any]:
         "feedback_positive": int(fb_row["pos"] or 0),
         "feedback_negative": int(fb_row["neg"] or 0),
     }
+    utilization = get_memory_utilization_stats(db, workspace=ws)
     layer4 = {
         "intent_classes": list(INTENT_TIERS.keys()),
         "intents": list(INTENT_TIERS.keys()),
@@ -2133,6 +2633,7 @@ def get_neural_cortex_status(db: Any, workspace: str = "all") -> Dict[str, Any]:
         "loss_history": loss_hist,
         "feature_importances": feat_imp,
         "feedback_count": fb_total,
+        "memory_utilization": utilization,
     }
 
 
@@ -2152,6 +2653,9 @@ __all__ = [
     "train_personal_neural_ranker",
     "score_candidates_mlp",
     "record_neural_feedback",
+    "record_injection_trace",
+    "evaluate_implicit_citations",
+    "get_memory_utilization_stats",
     "classify_neural_intent",
     "classify_neural_correction",
     "neural_retrieve_and_rerank",
