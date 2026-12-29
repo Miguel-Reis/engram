@@ -80,6 +80,7 @@
     hitAgents: [],
     hitDesks: [],
     pulseBoostUntil: 0,
+    zoomReticle: { x: 0, y: 0, untilMs: 0, zoomIn: true },
     rafId: 0,
     ecoTimerId: 0,
     pointerBound: false,
@@ -183,6 +184,76 @@
     mat4LookAt(_mView, st.camPos, [tx, 18, tz], [0, 1, 0]);
     mat4Mul(st.vpMat, _mProj, _mView);
   }
+
+  function _raycastOfficeFloorPlane(sx, sy, planeY) {
+    const W = Math.max(1, st.viewW || 1100);
+    const H = Math.max(1, st.viewH || 700);
+    _updateCameraMatrices(W, H);
+    const aspect = Math.max(0.5, W / H);
+    const tanHalf = Math.tan((34 * Math.PI) / 360);
+    const ndcX = (sx / W) * 2 - 1;
+    const ndcY = 1 - (sy / H) * 2;
+    const vx = ndcX * aspect * tanHalf;
+    const vy = ndcY * tanHalf;
+
+    // Extract orthonormal camera basis directly from column-major _mView
+    const rx = _mView[0], ry = _mView[4], rz = _mView[8];
+    const ux = _mView[1], uy = _mView[5], uz = _mView[9];
+    const fx = -_mView[2], fy = -_mView[6], fz = -_mView[10];
+
+    const dx = fx + rx * vx + ux * vy;
+    const dy = fy + ry * vx + uy * vy;
+    const dz = fz + rz * vx + uz * vy;
+
+    if (dy >= -0.04) return null;
+    const t = ((planeY !== undefined ? planeY : 18) - st.camPos[1]) / dy;
+    if (t < 20 || t > 3800) return null;
+    return {
+      x: st.camPos[0] + dx * t,
+      z: st.camPos[2] + dz * t,
+    };
+  }
+
+  window.handleOfficeWebGLWheelZoom = function (e) {
+    if (typeof officeCam === 'undefined') return;
+    const canvas = document.getElementById('office3DCanvas');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+
+    const oldZoom = officeCam.zoom || 0.96;
+    const zoomIn = e.deltaY < 0;
+    const step = Math.min(0.22, Math.max(0.08, Math.abs(e.deltaY) * 0.0012));
+    const factor = zoomIn ? (1 + step) : (1 / (1 + step));
+    const newZoom = Math.max(0.45, Math.min(3.2, oldZoom * factor));
+    if (Math.abs(newZoom - oldZoom) < 0.001) return;
+
+    const hit = _raycastOfficeFloorPlane(sx, sy, 18);
+    const distFromCenter = Math.hypot(sx - rect.width * 0.5, sy - rect.height * 0.5);
+    if (officeCam.followMode && distFromCenter > 32) {
+      officeCam.followMode = false;
+      if (typeof syncOfficeFollowUI === 'function') syncOfficeFollowUI();
+    }
+
+    officeCam.zoom = newZoom;
+    if (officeCam.followMode) {
+      officeCam.followZoom = newZoom;
+    } else if (hit) {
+      const scaleRatio = 1 - (oldZoom / newZoom);
+      officeCam.targetX = Math.max(-520, Math.min(520, officeCam.targetX + (hit.x - officeCam.targetX) * scaleRatio));
+      officeCam.targetZ = Math.max(-300, Math.min(280, officeCam.targetZ + (hit.z - officeCam.targetZ) * scaleRatio));
+      if (!zoomIn && newZoom < 0.78) {
+        const pull = Math.min(0.22, (0.78 - newZoom) * 0.45);
+        officeCam.targetX += (-10 - officeCam.targetX) * pull;
+        officeCam.targetZ += (-18 - officeCam.targetZ) * pull;
+      }
+    }
+
+    const now = performance.now();
+    st.zoomReticle = { x: sx, y: sy, untilMs: now + 340, zoomIn };
+    st.pulseBoostUntil = Math.max(st.pulseBoostUntil, now + 420);
+  };
 
   function _proj(x, y, z) {
     const m = st.vpMat;
@@ -1683,6 +1754,19 @@
         ctx.textAlign = 'left';
         ctx.fillText(lbl, rect.x + 8, rect.y + 12.2);
       }
+      ctx.restore();
+    }
+
+    // 6. Crisp subtle WebGL2 Cursor-Zoom Reticle feedback (340ms)
+    if (st.zoomReticle && nowMs < st.zoomReticle.untilMs) {
+      const rem = (st.zoomReticle.untilMs - nowMs) / 340;
+      const rad = st.zoomReticle.zoomIn ? (6 + rem * 12) : (18 - rem * 10);
+      ctx.save();
+      ctx.strokeStyle = `rgba(34, 211, 238, ${(rem * 0.58).toFixed(3)})`;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.arc(st.zoomReticle.x, st.zoomReticle.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
   }

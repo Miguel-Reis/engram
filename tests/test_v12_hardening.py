@@ -399,5 +399,7 @@ def test_live_memory_snapshot_detects_new_insertions(isolated_db) -> None:
     assert snap2["total_memories"] == 2
     assert snap2["latest_memory_id"] == mid2
     assert any(m["id"] == mid2 for m in snap2["added_memories"])
+    assert "swarm_office_sig" in snap2
+
 
 

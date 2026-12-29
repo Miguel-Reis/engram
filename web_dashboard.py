@@ -1517,12 +1517,15 @@ def _run_db_maintenance_safe(
 
 
 def _read_live_memory_snapshot(db: BrainDB, since_id: int = 0) -> Dict[str, Any]:
-    """Snapshot ultra-leve (<0.15ms WAL mmap) para deteção em tempo real de novas memórias via SSE."""
+    """Snapshot ultra-leve (<0.18ms WAL mmap) para deteção em tempo real de memórias + Swarm/Office via SSE."""
     total_memories = 0
     latest_id = 0
     max_ts = ""
     latest_memory: Optional[Dict[str, Any]] = None
     added_memories: List[Dict[str, Any]] = []
+    swarm_office_sig = ""
+    active_agents = 0
+    working_agents = 0
     try:
         with db._connect() as conn:
             row = conn.execute(
@@ -1574,12 +1577,49 @@ def _read_live_memory_snapshot(db: BrainDB, since_id: int = 0) -> Dict[str, Any]
                             "created_at": str(nr["created_at"] or ""),
                         }
                     )
+            # Lightweight Swarm & Office live revision signature (fails safe if tables don't exist yet)
+            so_parts: List[str] = []
+            try:
+                ag_r = conn.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS c,
+                        SUM(CASE WHEN status = 'working' THEN 1 ELSE 0 END) AS w,
+                        COALESCE(MAX(updated_at), '') AS u
+                    FROM office_agents;
+                    """
+                ).fetchone()
+                if ag_r:
+                    active_agents = int(ag_r["c"] or 0)
+                    working_agents = int(ag_r["w"] or 0)
+                    so_parts.append(f"ag:{active_agents}:{working_agents}:{ag_r['u']}")
+            except Exception:
+                pass
+            try:
+                tk_r = conn.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS c,
+                        SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS d,
+                        SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) AS p,
+                        COALESCE(MAX(updated_at), '') AS u
+                    FROM swarm_tasks;
+                    """
+                ).fetchone()
+                if tk_r:
+                    so_parts.append(f"tk:{int(tk_r['c'] or 0)}:{int(tk_r['d'] or 0)}:{int(tk_r['p'] or 0)}:{tk_r['u']}")
+            except Exception:
+                pass
+            swarm_office_sig = "|".join(so_parts)
     except Exception:
         pass
     return {
         "total_memories": total_memories,
         "latest_memory_id": latest_id,
         "memory_sig": f"{total_memories}:{latest_id}:{max_ts}",
+        "swarm_office_sig": swarm_office_sig,
+        "active_agents": active_agents,
+        "working_agents": working_agents,
         "latest_memory": latest_memory,
         "added_memories": added_memories,
         "timestamp": int(time.time() * 1000),
@@ -2222,10 +2262,12 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
                         "total_memories": cur_snap.get("total_memories", st_map.get("total_memories", 0)),
                         "latest_memory_id": cur_snap.get("latest_memory_id", 0),
                         "memory_sig": cur_snap.get("memory_sig", ""),
+                        "swarm_office_sig": cur_snap.get("swarm_office_sig", ""),
                         "latest_memory": cur_snap.get("latest_memory"),
                         "added_memories": cur_snap.get("added_memories", []),
                         "tokens_saved": st_map.get("estimated_saved_tokens", 0),
-                        "active_agents": int(ag_cnt or 8),
+                        "active_agents": int(cur_snap.get("active_agents") or ag_cnt or 8),
+                        "working_agents": int(cur_snap.get("working_agents") or 0),
                     },
                     ensure_ascii=False,
                 )
@@ -2258,6 +2300,7 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
                 self.wfile.write(initial_frame)
                 self.wfile.flush()
                 last_sig = str(snap.get("memory_sig") or "")
+                last_swarm_sig = str(snap.get("swarm_office_sig") or "")
                 last_max_id = int(snap.get("latest_memory_id") or 0)
                 stream_deadline = time.monotonic() + 24.0
                 tick_idx = 0
@@ -2266,17 +2309,23 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
                     tick_idx += 1
                     cur_snap = _read_live_memory_snapshot(db, since_id=last_max_id)
                     cur_sig = str(cur_snap.get("memory_sig") or "")
-                    if cur_sig != last_sig:
-                        cur_stats = db.get_stats()
+                    cur_swarm_sig = str(cur_snap.get("swarm_office_sig") or "")
+                    mem_changed = cur_sig != last_sig
+                    swarm_changed = bool(cur_swarm_sig) and cur_swarm_sig != last_swarm_sig
+                    if mem_changed or swarm_changed:
+                        cur_stats = db.get_stats() if mem_changed else stats
                         delta_payload = _make_state_payload(cur_snap, cur_stats)
-                        evt_bytes = (
-                            f"event: memory_updated\ndata: {delta_payload}\n\n"
-                            f"event: brain_state\ndata: {delta_payload}\n\n"
-                        ).encode("utf-8")
-                        self.wfile.write(evt_bytes)
+                        chunks: List[str] = []
+                        if mem_changed:
+                            chunks.append(f"event: memory_updated\ndata: {delta_payload}\n\n")
+                            last_sig = cur_sig
+                            last_max_id = int(cur_snap.get("latest_memory_id") or last_max_id)
+                        if swarm_changed:
+                            chunks.append(f"event: swarm_office_updated\ndata: {delta_payload}\n\n")
+                            last_swarm_sig = cur_swarm_sig
+                        chunks.append(f"event: brain_state\ndata: {delta_payload}\n\n")
+                        self.wfile.write("".join(chunks).encode("utf-8"))
                         self.wfile.flush()
-                        last_sig = cur_sig
-                        last_max_id = int(cur_snap.get("latest_memory_id") or last_max_id)
                     elif tick_idx % 12 == 0:
                         self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()

@@ -24,7 +24,7 @@
       <div style="display:flex; flex-direction:column; line-height:1.15; max-width:225px; overflow:hidden;">
         <div style="display:flex; align-items:center; gap:6px;">
           <span style="font-size:12.5px; font-weight:800; letter-spacing:0.01em; color:#f4f4f5; white-space:nowrap; text-transform:uppercase;">Engram</span>
-          <span class="brand-badge">OS v12.2</span>
+          <span class="brand-badge">OS v12.4</span>
         </div>
         <span style="font-size:9px; color:#71717a; font-family:var(--font-mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="lblTopSubConcept">Universal AI Memory &amp; Swarm OS</span>
       </div>
@@ -286,11 +286,22 @@
                   <select id="brainSpatialWsSelect" class="spatial-ctrl-select" onchange="onBrainSpatialWsDropdownChange(this.value)" title="Focar numa galáxia/projeto específico">
                     <option value="all">Tudo</option>
                   </select>
+                  <select id="brainSpatialTimeSelect" class="spatial-ctrl-select" onchange="onBrainSpatialTimeFilterChange(this.value)" title="Filtrar estrelas por janela temporal">
+                    <option value="0">Tempo: Tudo</option>
+                    <option value="24">Últimas 24h</option>
+                    <option value="168">Últimos 7d</option>
+                    <option value="720">Últimos 30d</option>
+                  </select>
+                  <select id="brainSpatialCatSelect" class="spatial-ctrl-select" onchange="onBrainSpatialCatFilterChange(this.value)" title="Filtrar estrelas por categoria">
+                    <option value="all">Cat: Todas</option>
+                  </select>
+                  <button type="button" class="spatial-ctrl-btn" id="btnSpatialHeatUsageToggle" onclick="toggleBrainSpatialUsageHeat()" title="Destacar memórias mais citadas (dourado) vs. memórias frias/nunca citadas">✦ Uso</button>
                   <button type="button" class="spatial-ctrl-btn active" id="btnSpatialLinksToggle" onclick="toggleBrainSpatialLinks()" title="Mostrar/Ocultar arcos sinápticos 3D">☍ Ligações</button>
-                  <button type="button" class="spatial-ctrl-btn" id="btnTacToggleDock" onclick="toggleTacticalWidgetsDock()" title="Mostrar/Recolher barra de 6 widgets de telemetria">⊞ Widgets</button>
-                  <button type="button" class="spatial-ctrl-btn active" id="btnTacAutoOrbit" onclick="toggleTacticalAutoOrbit()" title="Alternar rotação orbital suave">◎</button>
+                  <button type="button" class="spatial-ctrl-btn" id="btnSpatialLiveFeed" onclick="toggleBrainLiveFeedPopover()" title="Feed Live das últimas memórias capturadas (1 clique para voar até ela)">⚡ Live <span id="brainLiveFeedCount" class="live-feed-badge" style="display:none;">0</span></button>
+                  <button type="button" class="spatial-ctrl-btn" id="btnTacToggleDock" onclick="toggleTacticalWidgetsDock()" title="Mostrar/Recolher barra de 6 widgets de telemetria">⊞</button>
+                  <button type="button" class="spatial-ctrl-btn active" id="btnTacAutoOrbit" onclick="toggleTacticalAutoOrbit()" title="Alternar rotação orbital suave (Espaço)">◎</button>
                   <button type="button" class="spatial-ctrl-btn" onclick="resetTacticalCamera()" title="Recentrar vista galáctica (Tecla R)">⟳</button>
-                  <button type="button" class="spatial-ctrl-btn" onclick="toggleTacticalTelegramPopover()" title="Ações rápidas: Distill Rules, HANDOFF.md & Telegram">⚙</button>
+                  <button type="button" class="spatial-ctrl-btn" onclick="toggleTacticalTelegramPopover()" title="Ações rápidas: Consolidar Frias, Distill Rules, HANDOFF.md &amp; Telegram">⚙</button>
                 </div>
               </div>
             </div>
@@ -319,15 +330,27 @@
             <!-- FLOATING STAR HOVER TOOLTIP -->
             <div id="brainSpatialTooltip" class="spatial-hover-tooltip"></div>
 
+            <!-- LIVE MEMORY FEED POPOVER (1-CLICK FLY-TO NEWEST MEMORIES) -->
+            <div id="brainLiveFeedPopover" class="tactical-telegram-popover brain-live-feed-popover">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:10px; font-weight:800; color:#34d399; letter-spacing:0.06em;">⚡ LIVE MEMORY FEED</span>
+                <button type="button" class="spatial-ctrl-btn" style="padding:1px 6px; font-size:9px;" onclick="toggleBrainLiveFeedPopover(false)">✕</button>
+              </div>
+              <div id="brainLiveFeedList" style="display:flex; flex-direction:column; gap:5px; max-height:260px; overflow-y:auto;"></div>
+            </div>
+
             <!-- QUICK TOOLS & TELEGRAM POPOVER -->
             <div id="tacticalTelegramPopover" class="tactical-telegram-popover">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                 <span style="font-size:10px; font-weight:800; color:#7dd3fc; letter-spacing:0.06em;">⚙ AÇÕES &amp; TELEGRAM INTAKE</span>
                 <button type="button" class="spatial-ctrl-btn" style="padding:1px 6px; font-size:9px;" onclick="toggleTacticalTelegramPopover()">✕</button>
               </div>
-              <div style="display:flex; gap:5px; margin-bottom:8px;">
+              <div style="display:flex; gap:5px; margin-bottom:6px;">
                 <button type="button" class="spatial-ctrl-btn" style="flex:1; font-size:9.5px;" onclick="triggerTacticalRuleDistillUI()">⚡ Distill Rules</button>
                 <button type="button" class="spatial-ctrl-btn" style="flex:1; font-size:9.5px;" onclick="exportCrossIdeHandoffUI()">⇄ Handoff.md</button>
+              </div>
+              <div style="display:flex; gap:5px; margin-bottom:8px;">
+                <button type="button" class="spatial-ctrl-btn" style="flex:1; font-size:9.5px; color:#34d399; border-color:rgba(52,211,153,0.35);" onclick="runBrainConsolidateColdMemoriesUI()">🧹 Consolidar Frias &amp; Duplicadas</button>
               </div>
               <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid rgba(148,163,184,0.14); padding-top:7px;">
                 <input type="password" id="tacTgBotToken" class="tactical-input" placeholder="Bot Token (123456:ABC...)" autocomplete="off" />
@@ -3704,12 +3727,29 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
 
-    function showToast(text) {
+    function showToast(text, actionOpt = null) {
       const el = document.getElementById('toastMsg');
-      el.textContent = currentBrainLang === 'en-EN' ? translatePtToEnString(text) : text;
-      el.style.display = 'block';
+      if (!el) return;
+      const msg = currentBrainLang === 'en-EN' ? translatePtToEnString(text) : text;
+      el.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = msg;
+      el.appendChild(span);
+      if (actionOpt && typeof actionOpt.onClick === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toast-action-btn';
+        btn.textContent = actionOpt.label || 'Ver ➔';
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          el.style.display = 'none';
+          try { actionOpt.onClick(); } catch (_e) {}
+        };
+        el.appendChild(btn);
+      }
+      el.style.display = 'inline-flex';
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+      el._timer = setTimeout(() => { el.style.display = 'none'; }, actionOpt ? 5600 : 3200);
     }
 
     let searchTimer = null;
@@ -7327,12 +7367,14 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         window.location.hash = 'swarm';
         lastSwarmHash = '';
         fetchSwarmDashboard(true);
-        swarmPollTimer = setInterval(() => { if (!document.hidden) fetchSwarmDashboard(false); }, 850);
+        // SSE push (/api/events -> swarm_office_updated) handles live changes immediately; keep 8s fallback safety net
+        swarmPollTimer = setInterval(() => { if (!document.hidden) fetchSwarmDashboard(false); }, 8000);
       } else if (activeMainView === 'office') {
         window.location.hash = 'office';
         resizeOfficeCanvas();
         fetchOfficeState(true);
-        officePollTimer = setInterval(() => { if (!document.hidden) fetchOfficeState(false); }, 1600);
+        // SSE push (/api/events -> swarm_office_updated) handles live agent/task moves; keep 10s fallback safety net
+        officePollTimer = setInterval(() => { if (!document.hidden) fetchOfficeState(false); }, 10000);
         if (!officeAnimRunning) {
           officeAnimRunning = true;
           requestAnimationFrame(renderOffice3DLoop);
@@ -11454,7 +11496,11 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
           _pulseSseLiveBadge(true);
           if (nextMaxId > prevMaxId && latestMem && latestMem.topic && typeof showToast === 'function') {
             const extra = addedList.length > 1 ? ` (+${addedList.length - 1})` : '';
-            showToast(`✨ Nova memória live [${latestMem.workspace || 'global'}]: ${String(latestMem.topic).slice(0, 42)}${extra}`);
+            const targetId = Number(latestMem.id || nextMaxId || 0);
+            showToast(
+              `✨ Nova memória live [${latestMem.workspace || 'global'}]: ${String(latestMem.topic).slice(0, 38)}${extra}`,
+              targetId > 0 ? { label: 'Ver ➔', onClick: () => { if (typeof window.flyBrainGalaxyToDbId === 'function') window.flyBrainGalaxyToDbId(targetId); } } : null
+            );
           }
         } catch (_e) {
         } finally {
@@ -11472,6 +11518,28 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       } catch (_e) {}
     }
 
+    let _liveSwarmOfficeSig = '';
+    let _liveSwarmSyncTimer = null;
+
+    function scheduleLiveSwarmOfficeSync(payload) {
+      if (!payload || !payload.swarm_office_sig) return;
+      const sig = String(payload.swarm_office_sig);
+      if (!_liveSwarmOfficeSig) {
+        _liveSwarmOfficeSig = sig;
+        return;
+      }
+      if (sig === _liveSwarmOfficeSig) return;
+      _liveSwarmOfficeSig = sig;
+      if (_liveSwarmSyncTimer) clearTimeout(_liveSwarmSyncTimer);
+      _liveSwarmSyncTimer = setTimeout(() => {
+        _liveSwarmSyncTimer = null;
+        if (document.hidden) return;
+        if (activeMainView === 'office' && typeof fetchOfficeState === 'function') fetchOfficeState(false);
+        else if (activeMainView === 'swarm' && typeof fetchSwarmDashboard === 'function') fetchSwarmDashboard(false);
+        else if (activeMainView === 'tasks' && typeof fetchTasksStudioPage === 'function') fetchTasksStudioPage();
+      }, 200);
+    }
+
     function initBrainSseStream() {
       if (typeof EventSource === 'undefined' || brainEventSource) return;
       try {
@@ -11482,6 +11550,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
             window.__lastSseHeartbeat = payload;
             _pulseSseLiveBadge(false);
             scheduleLiveBrainSync(payload);
+            scheduleLiveSwarmOfficeSync(payload);
           } catch (_) {}
         });
         brainEventSource.addEventListener('memory_updated', (ev) => {
@@ -11490,6 +11559,14 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
             window.__lastSseHeartbeat = payload;
             _pulseSseLiveBadge(true);
             scheduleLiveBrainSync(payload);
+          } catch (_) {}
+        });
+        brainEventSource.addEventListener('swarm_office_updated', (ev) => {
+          try {
+            const payload = JSON.parse(ev.data || '{}');
+            window.__lastSseHeartbeat = payload;
+            _pulseSseLiveBadge(true);
+            scheduleLiveSwarmOfficeSync(payload);
           } catch (_) {}
         });
         // Instant catch-up whenever the user returns to the Engram browser tab
@@ -13800,9 +13877,13 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       officeCam.panning = false;
     });
 
-    // Zoom-to-Cursor 3D: faz zoom exatamente na direção do ponteiro do rato no espaço 3D do escritório
+    // Zoom-to-Cursor 3D: delega para o Raycast WebGL2 exato de office_studio3d.js quando disponível
     officeCanvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (typeof window.handleOfficeWebGLWheelZoom === 'function') {
+        window.handleOfficeWebGLWheelZoom(e);
+        return;
+      }
       const rect = officeCanvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;

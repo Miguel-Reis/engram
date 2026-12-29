@@ -4189,10 +4189,68 @@ body.rail-compact .studio-rail-dock .rail-lab-summary span:first-child {
   right: 18px !important;
   bottom: 44px !important;
   transform: translateY(14px) !important;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto !important;
 }
 
 .toast.show {
   transform: translateY(0) !important;
+}
+
+.toast-action-btn {
+  appearance: none;
+  border: 1px solid rgba(52, 211, 153, 0.52);
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.toast-action-btn:hover {
+  background: rgba(16, 185, 129, 0.34);
+  color: #ffffff;
+}
+
+/* Compact Live Memory Feed Popover inside 01 // Córtex */
+.live-feed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  margin-left: 3px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+  font-size: 8.5px;
+  font-weight: 800;
+}
+
+.brain-live-feed-popover {
+  right: 48px !important;
+  width: 286px !important;
+}
+
+.spatial-live-row {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.spatial-live-row:hover {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.10);
 }
 
 

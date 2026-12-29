@@ -50,6 +50,9 @@ const brainGalaxyState = {
   // Interactive state
   hologramMode: false,
   showLinks: true,
+  usageHeatMode: false,
+  timeFilterHours: 0,
+  selectedCategory: 'all',
   searchQuery: '',
   matchedIds: new Set(),
   selectedWorkspace: 'all',
@@ -59,8 +62,9 @@ const brainGalaxyState = {
   // Active neural answer beams from Central Core (0,0,0) -> answering nodes
   answerBeams: [],         // [{ nodeIdx, dbId, score, isMultiHop, color, topic, workspace }]
   answerQuery: '',
-  // Live-arriving star birth pulses (dbId -> performance.now() timestamp) & zoom reticle
+  // Live-arriving star birth pulses (dbId -> performance.now() timestamp), recent feed & zoom reticle
   freshPulses: new Map(),
+  liveFeedItems: [],       // [{ id, topic, workspace, category, seenAt }]
   zoomReticle: { x: 0, y: 0, untilMs: 0, zoomIn: true },
   // Physics energy & sleep gate (saves CPU once settled)
   physicsEnergy: 1.0,
@@ -88,6 +92,28 @@ const brainGalaxyState = {
   bound: false,
   lastFrameTs: 0
 };
+
+function _parseMemoryTimestampMs(tsStr) {
+  if (!tsStr) return 0;
+  const s = String(tsStr).trim();
+  if (!s) return 0;
+  // Normalize SQLite "YYYY-MM-DD HH:MM:SS" to ISO UTC cleanly
+  const iso = (s.includes(' ') && !s.includes('T')) ? s.replace(' ', 'T') + 'Z' : s;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function _nodePassesSpatialFilters(nd, nowEpochMs) {
+  const st = brainGalaxyState;
+  if (st.selectedCategory && st.selectedCategory !== 'all') {
+    if (String(nd.category || 'general').toLowerCase() !== st.selectedCategory) return false;
+  }
+  if (st.timeFilterHours > 0) {
+    if (!nd.createdMs) return false;
+    if ((nowEpochMs - nd.createdMs) > st.timeFilterHours * 3600000) return false;
+  }
+  return true;
+}
 
 function _galaxyHash(str) {
   let h = 2166136261;
@@ -337,6 +363,8 @@ function buildBrainGalaxy3DScene(opts = {}) {
     const isBrightCore = (h1 % 7 === 0) || imp >= 8;
     const nodeColor = isBrightCore ? island.color.core : island.color.hex;
 
+    const createdRaw = String(n.created_at || n.updated_at || '');
+    const accCnt = Number(n.access_count || 0);
     st.nodes[i] = {
       id: n.id,
       db_id: n.db_id || (typeof n.id === 'string' && n.id.startsWith('mem_') ? Number(n.id.slice(4)) : Number(n.id) || 0),
@@ -345,13 +373,14 @@ function buildBrainGalaxy3DScene(opts = {}) {
       workspace: ws,
       category: cat,
       source: String(n.source || n.agent_source || ws),
-      created_at: String(n.created_at || n.updated_at || ''),
+      created_at: createdRaw,
+      createdMs: _parseMemoryTimestampMs(createdRaw),
       importance: imp,
-      access_count: Number(n.access_count || 0),
+      access_count: accCnt,
       tags: String(n.tags || ''),
       color: nodeColor,
       islandColor: island.color,
-      radius: 1.05 + Math.min(1.65, imp * 0.14) + (isBrightCore ? 0.25 : 0),
+      radius: 1.05 + Math.min(1.65, imp * 0.14) + Math.min(0.65, Math.log1p(accCnt) * 0.24) + (isBrightCore ? 0.22 : 0),
       rawNode: n
     };
 
@@ -437,16 +466,49 @@ function buildBrainGalaxy3DScene(opts = {}) {
 function onBrainGalaxyLiveMemoriesAdded(addedDbIds = [], addedItems = []) {
   const st = brainGalaxyState;
   const now = performance.now();
+  const seenAt = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const ids = Array.isArray(addedDbIds) ? addedDbIds : [];
   for (let i = 0; i < ids.length; i++) {
     const numId = Number(ids[i] || 0);
     if (numId > 0) st.freshPulses.set(numId, now);
   }
+  const feedAdded = [];
   if (Array.isArray(addedItems)) {
     for (let i = 0; i < addedItems.length; i++) {
-      const numId = Number((addedItems[i] && addedItems[i].id) || 0);
-      if (numId > 0) st.freshPulses.set(numId, now);
+      const it = addedItems[i];
+      const numId = Number((it && it.id) || 0);
+      if (numId > 0) {
+        st.freshPulses.set(numId, now);
+        feedAdded.push({
+          id: numId,
+          topic: String(it.topic || `Memória #${numId}`),
+          workspace: String(it.workspace || 'global'),
+          category: String(it.category || 'general'),
+          seenAt,
+        });
+      }
     }
+  }
+  // If addedItems was empty, hydrate feed entries from freshly loaded 3D nodes
+  if (!feedAdded.length && ids.length) {
+    ids.slice(0, 6).forEach(numId => {
+      const idx = st._dbIdToIdx ? st._dbIdToIdx.get(Number(numId)) : -1;
+      const nd = (idx !== undefined && idx >= 0) ? st.nodes[idx] : null;
+      if (nd) {
+        feedAdded.push({
+          id: Number(numId),
+          topic: nd.label,
+          workspace: nd.workspace,
+          category: nd.category,
+          seenAt,
+        });
+      }
+    });
+  }
+  if (feedAdded.length) {
+    const existingIds = new Set(feedAdded.map(x => x.id));
+    st.liveFeedItems = [...feedAdded, ...st.liveFeedItems.filter(x => !existingIds.has(x.id))].slice(0, 8);
+    renderBrainLiveFeedList();
   }
   if (st.freshPulses.size > 0) {
     wakeBrainGalaxyPhysics(75, 0.0);
@@ -455,6 +517,155 @@ function onBrainGalaxyLiveMemoriesAdded(addedDbIds = [], addedItems = []) {
   }
 }
 window.onBrainGalaxyLiveMemoriesAdded = onBrainGalaxyLiveMemoriesAdded;
+
+function renderBrainLiveFeedList() {
+  const st = brainGalaxyState;
+  const listEl = document.getElementById('brainLiveFeedList');
+  const cntBadge = document.getElementById('brainLiveFeedCount');
+  if (cntBadge) {
+    cntBadge.textContent = st.liveFeedItems.length > 0 ? String(st.liveFeedItems.length) : '';
+    cntBadge.style.display = st.liveFeedItems.length > 0 ? 'inline-flex' : 'none';
+  }
+  if (!listEl) return;
+  let items = st.liveFeedItems;
+  if (!items.length && st.count > 0) {
+    // Show the 6 most recent memories from the current graph so the panel is immediately useful!
+    items = st.nodes
+      .slice()
+      .sort((a, b) => (b.createdMs || b.db_id || 0) - (a.createdMs || a.db_id || 0))
+      .slice(0, 6)
+      .map(nd => ({
+        id: nd.db_id,
+        topic: nd.label,
+        workspace: nd.workspace,
+        category: nd.category,
+        seenAt: nd.created_at ? String(nd.created_at).slice(11, 16) : 'live',
+      }));
+  }
+  if (!items.length) {
+    listEl.innerHTML = '<div style="color:#64748b; font-size:10px; padding:6px 2px;">A aguardar novas memórias ao vivo via SSE...</div>';
+    return;
+  }
+  listEl.innerHTML = items.map(it => {
+    const isl = st.islandByKey.get(it.workspace);
+    const col = isl ? isl.color.hex : '#34d399';
+    return `
+      <div class="spatial-live-row" onclick="flyBrainGalaxyToDbId(${Number(it.id) || 0})">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+          <span style="display:inline-flex; align-items:center; gap:5px; min-width:0;">
+            <span class="spatial-legend-dot" style="background:${col}; flex-shrink:0;"></span>
+            <strong style="color:#f8fafc; font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(it.topic.slice(0, 38))}</strong>
+          </span>
+          <span style="font-family:var(--font-mono); font-size:9px; color:#64748b; flex-shrink:0;">${escapeHtml(it.seenAt || '')}</span>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; font-size:9px; font-family:var(--font-mono); color:#94a3b8; margin-top:2px;">
+          <span>${escapeHtml(it.workspace)} · ${escapeHtml(it.category)}</span>
+          <span style="color:#34d399;">Ver ➔</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+window.renderBrainLiveFeedList = renderBrainLiveFeedList;
+
+function toggleBrainLiveFeedPopover(forceOpen) {
+  const pop = document.getElementById('brainLiveFeedPopover');
+  const btn = document.getElementById('btnSpatialLiveFeed');
+  if (!pop) return;
+  const isOpen = typeof forceOpen === 'boolean' ? forceOpen : !pop.classList.contains('open');
+  pop.classList.toggle('open', isOpen);
+  if (btn) btn.classList.toggle('active', isOpen);
+  if (isOpen) renderBrainLiveFeedList();
+}
+window.toggleBrainLiveFeedPopover = toggleBrainLiveFeedPopover;
+
+function flyBrainGalaxyToDbId(dbId) {
+  const numId = Number(dbId || 0);
+  if (!numId) return;
+  if (typeof activeMainView !== 'undefined' && activeMainView !== 'graph' && typeof switchMainView === 'function') {
+    switchMainView('graph');
+  }
+  if (typeof brainViewStyle !== 'undefined' && brainViewStyle !== 'tactical' && typeof setBrainViewStyle === 'function') {
+    setBrainViewStyle('tactical');
+  }
+  const st = brainGalaxyState;
+  let idx = st._dbIdToIdx ? st._dbIdToIdx.get(numId) : -1;
+  if (idx === undefined || idx < 0) {
+    idx = st.nodes.findIndex(n => Number(n.db_id) === numId);
+  }
+  if (idx >= 0) {
+    toggleBrainLiveFeedPopover(false);
+    st.freshPulses.set(numId, performance.now());
+    flyBrainGalaxyToNodeIdx(idx);
+    const nd = st.nodes[idx];
+    const match = (typeof activeNodes !== 'undefined' ? activeNodes : []).find(a => a.id === nd.id) || nd.rawNode;
+    if (match && typeof selectNode === 'function') selectNode(match, false, true);
+  } else if (typeof showToast === 'function') {
+    showToast(`Memória #${numId} carregada no Córtex.`);
+  }
+}
+window.flyBrainGalaxyToDbId = flyBrainGalaxyToDbId;
+
+function onBrainSpatialTimeFilterChange(hoursVal) {
+  const st = brainGalaxyState;
+  st.timeFilterHours = Number(hoursVal || 0) || 0;
+  _renderSpatialWorkspaceLegendAndControls();
+  if (typeof lastUserActivityMs !== 'undefined') lastUserActivityMs = performance.now();
+  startBrainGalaxy3DLoop();
+}
+window.onBrainSpatialTimeFilterChange = onBrainSpatialTimeFilterChange;
+
+function onBrainSpatialCatFilterChange(catVal) {
+  const st = brainGalaxyState;
+  st.selectedCategory = String(catVal || 'all').trim().toLowerCase() || 'all';
+  _renderSpatialWorkspaceLegendAndControls();
+  if (typeof lastUserActivityMs !== 'undefined') lastUserActivityMs = performance.now();
+  startBrainGalaxy3DLoop();
+}
+window.onBrainSpatialCatFilterChange = onBrainSpatialCatFilterChange;
+
+function toggleBrainSpatialUsageHeat() {
+  const st = brainGalaxyState;
+  st.usageHeatMode = !st.usageHeatMode;
+  const btn = document.getElementById('btnSpatialHeatUsageToggle');
+  if (btn) btn.classList.toggle('active', st.usageHeatMode);
+  if (typeof lastUserActivityMs !== 'undefined') lastUserActivityMs = performance.now();
+  if (typeof showToast === 'function') {
+    showToast(st.usageHeatMode
+      ? '✦ Mapa de Utilização: Dourado = Mais citadas · Cinza = Frias/Nunca citadas'
+      : '✦ Mapa de Utilização desativado (cores por projeto)');
+  }
+  startBrainGalaxy3DLoop();
+}
+window.toggleBrainSpatialUsageHeat = toggleBrainSpatialUsageHeat;
+
+async function runBrainConsolidateColdMemoriesUI() {
+  try {
+    if (typeof showToast === 'function') showToast('🧹 A consolidar memórias frias & duplicadas...');
+    const ws = (brainGalaxyState.selectedWorkspace && brainGalaxyState.selectedWorkspace !== 'all')
+      ? brainGalaxyState.selectedWorkspace
+      : 'all';
+    const res = await fetch('/api/v12/consolidate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: ws, dry_run: false, stale_days: 14 }),
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      const merged = Number(data.merged_duplicates || data.clusters_merged || 0);
+      const decayed = Number(data.decayed_stale || data.stale_demoted || 0);
+      if (typeof showToast === 'function') {
+        showToast(`🧹 Consolidação concluída: ${merged} duplicadas fundidas · ${decayed} frias ajustadas`);
+      }
+      if (typeof fetchGraph === 'function') await fetchGraph({ preserveCamera: true, liveUpdate: true });
+    } else if (typeof showToast === 'function') {
+      showToast('⚠️ Erro na consolidação: ' + (data && data.error ? data.error : 'desconhecido'));
+    }
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('⚠️ Falha de rede ao consolidar memórias');
+  }
+}
+window.runBrainConsolidateColdMemoriesUI = runBrainConsolidateColdMemoriesUI;
 
 function _stepBrainGalaxyPhysics() {
   const st = brainGalaxyState;
@@ -536,14 +747,41 @@ function _renderSpatialWorkspaceLegendAndControls() {
     ? Number(graphData.stats.total_memories)
     : renderedMemories;
 
-  // Update top-right summary line (consistent with footer real active memory total + proper PT-PT singulars)
+  // Update top-right summary line (consistent with footer real active memory total + active filter counts)
   const summaryEl = document.getElementById('brainSpatialSummaryTxt');
   if (summaryEl) {
     const nowTxt = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
     const memLbl = totalMemories === 1 ? 'memória' : 'memórias';
     const projLbl = st.islands.length === 1 ? 'projeto' : 'projetos';
-    summaryEl.textContent = `${totalMemories.toLocaleString('pt-PT')} ${memLbl} · ${st.islands.length} ${projLbl} · sincronizado às ${nowTxt}`;
+    const hasFilter = (st.timeFilterHours > 0) || (st.selectedCategory && st.selectedCategory !== 'all');
+    if (hasFilter) {
+      const nowEpoch = Date.now();
+      let matchCnt = 0;
+      for (let i = 0; i < st.count; i++) {
+        if (_nodePassesSpatialFilters(st.nodes[i], nowEpoch)) matchCnt++;
+      }
+      summaryEl.textContent = `${matchCnt.toLocaleString('pt-PT')} / ${totalMemories.toLocaleString('pt-PT')} ${memLbl} (filtro) · ${st.islands.length} ${projLbl}`;
+    } else {
+      summaryEl.textContent = `${totalMemories.toLocaleString('pt-PT')} ${memLbl} · ${st.islands.length} ${projLbl} · sincronizado às ${nowTxt}`;
+    }
   }
+
+  // Update category filter dropdown dynamically with real categories
+  const catSel = document.getElementById('brainSpatialCatSelect');
+  if (catSel) {
+    const catCounts = new Map();
+    for (let i = 0; i < st.count; i++) {
+      const c = String(st.nodes[i].category || 'general').toLowerCase();
+      catCounts.set(c, (catCounts.get(c) || 0) + 1);
+    }
+    const prevCat = st.selectedCategory || 'all';
+    const sortedCats = Array.from(catCounts.entries()).sort((a, b) => b[1] - a[1]);
+    catSel.innerHTML = `<option value="all">Cat: Todas</option>` +
+      sortedCats.map(([c, cnt]) => `<option value="${escapeHtml(c)}" ${c === prevCat ? 'selected' : ''}>${escapeHtml(c)} (${cnt})</option>`).join('');
+    catSel.value = catCounts.has(prevCat) ? prevCat : 'all';
+  }
+
+  renderBrainLiveFeedList();
 
   // Update workspace filter dropdown
   const sel = document.getElementById('brainSpatialWsSelect');
@@ -1471,8 +1709,10 @@ function renderBrainGalaxy3D() {
     ctx.textAlign = 'left';
   }
 
-  // 8. Batched Luminous Memory Stars (grouped by color for minimal state swaps!)
+  // 8. Batched Luminous Memory Stars (grouped by color + Time/Category/Usage-Heat filters!)
   const hasSearch = Boolean(st.searchQuery);
+  const hasSpatialFilter = (st.timeFilterHours > 0) || (st.selectedCategory && st.selectedCategory !== 'all');
+  const nowEpochMs = Date.now();
   const answerSet = new Set(st.answerBeams.map(b => b.nodeIdx).filter(i => i >= 0));
   const colorBuckets = new Map(); // hex -> [x, y, r, alpha]
 
@@ -1484,26 +1724,48 @@ function renderBrainGalaxy3D() {
     const isAns = answerSet.has(i);
     const isSearchHit = hasSearch && st.matchedIds.has(i);
     const wsMatch = (st.selectedWorkspace === 'all' || nd.workspace === st.selectedWorkspace);
+    const filterPass = !hasSpatialFilter || _nodePassesSpatialFilters(nd, nowEpochMs);
+    const accCnt = Number(nd.access_count || 0);
 
     let alpha = Math.max(0.32, Math.min(0.96, 1.15 - sz[i] * 0.14));
     if (hasSearch && !isSearchHit) alpha *= 0.12;
+    else if (hasSpatialFilter && !filterPass && !isAns) alpha *= 0.09;
     else if (st.answerBeams.length > 0 && !isAns) alpha *= 0.24;
     else if (!wsMatch && !isAns) alpha *= 0.18;
+
+    let starHex = nd.color;
+    let heatBoost = 1.0;
+    if (st.usageHeatMode && !isHov && !isAns) {
+      if (accCnt >= 8) {
+        starHex = '#fbbf24'; // Top heavily-cited radiant gold pinpoint star
+        alpha = Math.min(1.0, alpha * 1.25);
+        heatBoost = 1.22;
+      } else if (accCnt >= 2) {
+        starHex = '#38bdf8'; // Active cited cyan star
+        alpha = Math.min(0.94, alpha * 1.02);
+        heatBoost = 1.04;
+      } else {
+        starHex = '#475569'; // Cold / rarely-cited memory
+        alpha *= 0.24;
+        heatBoost = 0.82;
+      }
+    }
+
     if (isHov || isSel || isAns || isSearchHit) alpha = 1.0;
 
-    const r = Math.max(0.9, Math.min(4.2, nd.radius * Math.pow(ss[i], 0.65) * (isHov || isAns ? 1.75 : (isSearchHit ? 1.45 : 1.0))));
-    const hex = (isHov || isAns) ? '#ffffff' : nd.color;
+    const r = Math.max(0.9, Math.min(4.2, nd.radius * heatBoost * Math.pow(ss[i], 0.65) * (isHov || isAns ? 1.75 : (isSearchHit || (hasSpatialFilter && filterPass) ? 1.32 : 1.0))));
+    const hex = (isHov || isAns) ? '#ffffff' : starHex;
     let bucket = colorBuckets.get(hex);
     if (!bucket) { bucket = []; colorBuckets.set(hex, bucket); }
     bucket.push(sx[i], sy[i], r, alpha);
 
-    // Extra luminous bloom halo for hovered / selected / answering stars
-    if (isHov || isSel || isAns || isSearchHit) {
+    // Extra luminous bloom halo for hovered / selected / answering / top-cited stars (crystalline, never blobby)
+    if (isHov || isSel || isAns || isSearchHit || (st.usageHeatMode && accCnt >= 14 && filterPass)) {
       ctx.save();
-      ctx.globalAlpha = isAns ? 0.42 : 0.30;
-      ctx.fillStyle = isAns ? '#7dd3fc' : nd.islandColor.hex;
+      ctx.globalAlpha = isAns ? 0.42 : (st.usageHeatMode && accCnt >= 14 ? 0.16 : 0.30);
+      ctx.fillStyle = isAns ? '#7dd3fc' : (st.usageHeatMode && accCnt >= 14 ? '#fbbf24' : nd.islandColor.hex);
       ctx.beginPath();
-      ctx.arc(sx[i], sy[i], r * 3.4, 0, Math.PI * 2);
+      ctx.arc(sx[i], sy[i], r * (st.usageHeatMode && !isHov && !isAns ? 2.3 : 3.4), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
