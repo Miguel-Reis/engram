@@ -330,3 +330,38 @@ def test_git_root_branch_scoping_and_sleep_time_consolidation_and_portable_snaps
     dest_db = BrainDB(db_path=str(tmp_path / "imported.db"))
     imp = import_portable_snapshot(dest_db, jsonl_text=snap["jsonl"])
     assert imp["ok"] is True and imp["imported_memories"] >= 2
+
+
+def test_dynamic_plan_model_routing_blocks_argon_and_builds_native_swarm_bridge(isolated_db) -> None:
+    from runtime_detector import get_plan_available_models, recommend_agent_model, set_plan_available_models
+    from swarm_engine import SwarmEngine
+
+    # 1. Plan allowlist blocks deprecated Argon & respects available plan models
+    res_set = set_plan_available_models(isolated_db, ["inherit", "flash_lite", "Gemini 4 Argon"])
+    assert res_set["ok"] is True
+    assert all("argon" not in m.lower() for m in res_set["available_models"])
+    plan_cfg = get_plan_available_models(isolated_db, platform_id="antigravity")
+    assert plan_cfg["available_models"] == ["inherit", "flash_lite"]
+
+    # When 'flash' isn't in the configured plan, router falls back strictly inside available models
+    rec = recommend_agent_model(task="update UI component", role="ui", db=isolated_db, platform_id="antigravity")
+    assert rec["recommended_model"] in ("inherit", "flash_lite")
+    assert "argon" not in rec["recommended_model"].lower()
+
+    # 2. SwarmEngine initializes & migrates zero 'Argon' references and builds native /swarm bridge
+    set_plan_available_models(isolated_db, [])  # restore default dynamic plan tiers
+    sw = SwarmEngine(isolated_db)
+    pm = sw._resolve_plan_models(goal="Refactor API and UI cleanly")
+    assert "argon" not in pm["architect_model"].lower()
+    assert "argon" not in pm["dispatcher_model"].lower()
+
+    bridge = sw.build_native_antigravity_swarm_bridge(goal="Refactor API and UI cleanly")
+    assert bridge["ok"] is True
+    assert bridge["native_swarm_prompt"].startswith("/swarm ")
+    assert "argon" not in bridge["native_swarm_prompt"].lower()
+    by_name = {w["name"]: w for w in bridge["workers_plan"]}
+    assert by_name["ui"]["workspace"] == "share"
+    assert by_name["api"]["workspace"] == "share"
+    assert by_name["scout"]["workspace"] == "inherit"
+    assert by_name["verifier"]["workspace"] == "inherit"
+

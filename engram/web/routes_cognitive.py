@@ -142,6 +142,64 @@ def register_cognitive_routes(
             log_error("routes_cognitive", "GET /api/v11/neural/eval", exc)
             handler._send_json({"ok": False, "error": str(exc), "fallback": True}, 500)
 
+    @router.get("/api/swarm/native-bridge")
+    def _swarm_native_bridge_get(handler: Any, qs: Dict[str, Any], **_kw: Any) -> None:
+        goal = qs.get("goal", [""])[0]
+        ws_path = qs.get("workspace_path", [""])[0]
+        policy = qs.get("policy", [""])[0]
+        try:
+            from swarm_engine import SwarmEngine
+
+            handler._send_json(
+                SwarmEngine(db_factory()).build_native_antigravity_swarm_bridge(
+                    goal=goal, workspace_path=ws_path, policy=policy
+                )
+            )
+        except Exception as exc:
+            log_error("routes_cognitive", "GET /api/swarm/native-bridge", exc)
+            handler._send_json({"ok": False, "error": str(exc)}, 500)
+
+    @router.post("/api/swarm/native-bridge")
+    def _swarm_native_bridge_post(handler: Any, body: Any, db: Any, **_kw: Any) -> None:
+        data = body if isinstance(body, dict) else {}
+        goal = str(data.get("goal", "") or "").strip()
+        ws_path = str(data.get("workspace_path", "") or "").strip()
+        policy = str(data.get("policy", "") or "").strip()
+        try:
+            from swarm_engine import SwarmEngine
+
+            handler._send_json(
+                SwarmEngine(db).build_native_antigravity_swarm_bridge(
+                    goal=goal, workspace_path=ws_path, policy=policy
+                )
+            )
+        except Exception as exc:
+            log_error("routes_cognitive", "POST /api/swarm/native-bridge", exc)
+            handler._send_json({"ok": False, "error": str(exc)}, 500)
+
+    @router.get("/api/runtime/plan-models")
+    def _runtime_plan_models_get(handler: Any, qs: Dict[str, Any], **_kw: Any) -> None:
+        plat = qs.get("platform_id", ["antigravity"])[0] or "antigravity"
+        try:
+            from runtime_detector import get_plan_available_models
+
+            handler._send_json({"ok": True, **get_plan_available_models(db=db_factory(), platform_id=plat)})
+        except Exception as exc:
+            log_error("routes_cognitive", "GET /api/runtime/plan-models", exc)
+            handler._send_json({"ok": False, "error": str(exc)}, 500)
+
+    @router.post("/api/runtime/plan-models")
+    def _runtime_plan_models_post(handler: Any, body: Any, db: Any, **_kw: Any) -> None:
+        data = body if isinstance(body, dict) else {}
+        models = data.get("models") if isinstance(data.get("models"), list) else []
+        try:
+            from runtime_detector import set_plan_available_models
+
+            handler._send_json(set_plan_available_models(db=db, models=models))
+        except Exception as exc:
+            log_error("routes_cognitive", "POST /api/runtime/plan-models", exc)
+            handler._send_json({"ok": False, "error": str(exc)}, 500)
+
     @router.get("/api/v12/utilization")
     def _v12_utilization(handler: Any, qs: Dict[str, Any], **_kw: Any) -> None:
         ws = qs.get("workspace", ["all"])[0] or "all"

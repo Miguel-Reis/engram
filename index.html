@@ -482,7 +482,7 @@
       <div class="live-stream-blade" id="liveBrainMemoryStream" style="display:none;">
         <div style="color:#10b981; font-weight:700;">[BRAIN_MEMORY | ws=brain_mcp]</div>
         <div style="color:#e4e4e7;">[JEV_S1_ROUTER | intent=ui_3d_interactive]</div>
-        <div style="color:#a1a1aa;">  route = SCOUT ➔ UI-01 (Argon) + API-01</div>
+        <div style="color:#a1a1aa;">  route = SCOUT ➔ UI-01 (plan) + API-01</div>
         <div style="color:#71717a;">  latency = 0.011ms | stop_th = 0.28</div>
         <div style="color:#38bdf8;">[SCOUT_SHARED_MAP | 13 files | 51 symbols]</div>
         <div style="color:#d4d4d8;">  UI : index.html [60 FPS 3D Studio]</div>
@@ -614,7 +614,7 @@
                 intent: architecture_synthesis
               </div>
               <div style="font-size:9.8px; color:var(--text-muted); margin-bottom:7px;" id="jevS1RouteLbl">
-                route: ARCH-01 (Argon) ➔ 4×6 Flash Lanes
+                route: ARCH-01 (Active Plan) ➔ Parallel Flash Lanes
               </div>
               <div class="jev-tier-row"><span>Working Tier [W]</span><strong class="text-cyan" id="jevCntW">1,234 mems</strong></div>
               <div class="jev-tier-bar"><div class="jev-tier-fill bar-cyan" id="jevBarW" style="width:84%;"></div></div>
@@ -668,10 +668,10 @@
     <!-- Top Blueprint Bar -->
     <div class="swarm-topbar">
       <div style="display:flex; align-items:center; gap:12px;">
-        <span style="color:#34d399; font-weight:700; font-size:11.5px;">● agy-swarm v2.4</span>
+        <span style="color:#34d399; font-weight:700; font-size:11.5px;">● engram-swarm v12.0</span>
         <span style="color:var(--text-muted); font-size:11px;">scout: <strong style="color:#6ee7b7;" id="swScoutModel">flash_lite (research)</strong></span>
-        <span style="color:var(--text-muted); font-size:11px;">architect: <strong style="color:#a7f3d0;" id="swArchModel">Gemini 4 Argon (inherit / pro)</strong></span>
-        <span style="color:var(--text-muted); font-size:11px;">workers: <strong style="color:#38bdf8;" id="swDispModel">Gemini 4 Argon + Flash</strong></span>
+        <span style="color:var(--text-muted); font-size:11px;">architect: <strong style="color:#a7f3d0;" id="swArchModel">Active Plan (inherit)</strong></span>
+        <span style="color:var(--text-muted); font-size:11px;">workers: <strong style="color:#38bdf8;" id="swDispModel">flash / flash_lite · auto</strong></span>
       </div>
 
       <div class="swarm-stage-pills">
@@ -720,6 +720,9 @@
         </button>
         <button class="btn-swarm-pink" onclick="triggerSwarmRun()" title="Executa SCOUT (flash_lite) ➔ PLAN (pro) ➔ 24 Workers Paralelos ➔ 48 Verify Checks">
           ⚡ Run Swarm (24)
+        </button>
+        <button class="btn-scout-emerald" style="border-color:rgba(56,189,248,0.45); color:#7dd3fc;" onclick="exportNativeAntigravitySwarmBridgeUI()" title="Conciliar Engram com o /swarm nativo do Antigravity: gera e copia o prompt /swarm com Scout Map, modelos do teu plano e isolamento share/inherit">
+          🤝 Bridge /swarm
         </button>
         <button class="btn-scout-emerald" style="border-color:rgba(16,185,129,0.4); color:#6ee7b7;" onclick="triggerSwarmAction('verify_all')" title="Executa verificação real AST Python + JS + SQLite WAL e valida imediatamente 48/48 checks">
           ✅ Verify All (48/48)
@@ -802,11 +805,11 @@
         </div>
       </div>
 
-      <!-- Box 1: ARCHITECT (Gemini 4 Argon) -->
+      <!-- Box 1: ARCHITECT (Dynamic Plan Model) -->
       <div class="bp-box pink-border">
         <div class="bp-header pink">
           <span>1. ARCHITECT</span>
-          <span>Gemini 4 Argon (inherit)</span>
+          <span id="swArchBoxModel">Active Plan (inherit)</span>
         </div>
         <div class="bp-body">
           <div class="bp-kv"><span>role:</span> <strong>planner (decoupled)</strong></div>
@@ -817,11 +820,11 @@
         </div>
       </div>
 
-      <!-- Box 2: DISPATCHER (Antigravity invoke_subagent: Argon + flash + flash_lite) -->
+      <!-- Box 2: DISPATCHER (Dynamic Plan Model Router + Native /swarm Bridge) -->
       <div class="bp-box">
         <div class="bp-header">
-          <span>2. DISPATCHER (invoke_subagent)</span>
-          <span>Argon · flash · flash_lite</span>
+          <span>2. DISPATCHER (plan router)</span>
+          <span id="swDispBoxModel">inherit · flash · flash_lite</span>
         </div>
         <div class="bp-body" style="justify-content:space-between;">
           <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--text-muted);">
@@ -913,7 +916,7 @@
       <div class="bp-box">
         <div class="bp-header">
           <span>QUEUE · 48 PARALLEL LANES</span>
-          <span>Argon + flash / flash_lite</span>
+          <span id="swQueueModels">plan-aware · flash / flash_lite</span>
         </div>
         <div class="bp-body">
           <div class="queue-counters">
@@ -941,7 +944,7 @@
             <span style="color:#6ee7b7; font-size:11px; font-weight:700;" id="swAuditPassBadge">✓ 96/96 VERIFIED</span>
           </div>
           <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">
-            antigravity $ <span style="color:#6ee7b7;">invoke_subagent --scout flash_lite --arch gemini-4-argon --workers flash</span>
+            antigravity $ <span style="color:#6ee7b7;" id="swCliCmd">/swarm --scout flash_lite --arch inherit --workers flash</span>
           </div>
         </div>
       </div>
@@ -1942,7 +1945,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         <option value="P2">📌 P2 · Normal</option>
       </select>
       <select id="tkNewAssignee" class="studio-console-select" style="padding:6px 8px;">
-        <option value="ARCH-01">👑 ARCH-01 (Argon)</option>
+        <option value="ARCH-01">👑 ARCH-01 (Architect)</option>
         <option value="SCOUT-01">🔭 SCOUT-01 (AST)</option>
         <option value="UI-01">🎨 UI-01 (Studio OS)</option>
         <option value="API-01">⚙️ API-01 (Backend)</option>
@@ -6746,7 +6749,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         ctx.font = `600 ${Math.max(10, 11 * invSqrtK)}px 'Plus Jakarta Sans', -apple-system, sans-serif`;
         ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
         ctx.textAlign = 'right';
-        ctx.fillText('Argon 4.5 Extra', starX - 18 * invSqrtK, outerPlanetR + 22 * invSqrtK);
+        ctx.fillText('Engram Core v12', starX - 18 * invSqrtK, outerPlanetR + 22 * invSqrtK);
 
         ctx.beginPath();
         ctx.arc(starX, outerPlanetR + 18 * invSqrtK, 6 * invSqrtK, 0, Math.PI * 1.65);
@@ -7463,11 +7466,22 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
         histSel.innerHTML = opts.join('');
       }
 
-      // Top metadata
-      document.getElementById('swArchModel').textContent = run.architect_model || 'Gemini 4 Argon (inherit / pro)';
-      document.getElementById('swDispModel').textContent = run.dispatcher_model || 'Gemini 4 Argon + Flash';
+      // Top metadata (100% dynamic from active plan router — zero hardcoded Argon!)
+      const archModTxt = run.architect_model || 'Active Plan (inherit)';
+      const dispModTxt = run.dispatcher_model || 'flash / flash_lite · auto';
+      const scoutModTxt = run.scout_model || 'flash_lite (research)';
+      document.getElementById('swArchModel').textContent = archModTxt;
+      document.getElementById('swDispModel').textContent = dispModTxt;
       const scoutModEl = document.getElementById('swScoutModel');
-      if (scoutModEl) scoutModEl.textContent = run.scout_model || 'flash_lite (research)';
+      if (scoutModEl) scoutModEl.textContent = scoutModTxt;
+      const archBoxEl = document.getElementById('swArchBoxModel');
+      if (archBoxEl) archBoxEl.textContent = archModTxt;
+      const dispBoxEl = document.getElementById('swDispBoxModel');
+      if (dispBoxEl) dispBoxEl.textContent = dispModTxt;
+      const qModEl = document.getElementById('swQueueModels');
+      if (qModEl) qModEl.textContent = dispModTxt;
+      const cliEl = document.getElementById('swCliCmd');
+      if (cliEl) cliEl.textContent = `/swarm --scout ${scoutModTxt.split(' ')[0]} --arch inherit --workers ${dispModTxt.split(' ')[0]}`;
       document.getElementById('swScoutTime').textContent = `${run.scout_duration_ms || 11.4} ms`;
       document.getElementById('swScoutFiles').textContent = `${run.scout_files_count || 0} ficheiros lidos 1x`;
       document.getElementById('swScoutSymbols').textContent = `${run.scout_symbols_count || 0} símbolos AST`;
@@ -8043,8 +8057,8 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
 
     // ZONA 3 (Ponte de Comando Norte: 0..1), ZONA 4 (Ala Engenharia Swarm: 2..9), ZONA 5 (Ala Conversas & Workers: 10..23)
     const DESK_SLOTS = [
-      // ZONA 3: PONTE DE COMANDO ARGON & SCOUT AST (Norte Central)
-      { x: -165, z: -255, label: 'COMMAND · ARGON', color: '#10b981' },
+      // ZONA 3: PONTE DE COMANDO ARCHITECT & SCOUT AST (Norte Central)
+      { x: -165, z: -255, label: 'COMMAND · ARCHITECT', color: '#10b981' },
       { x: -20, z: -255, label: 'SCOUT · AST MAP', color: '#06b6d4' },
       // ZONA 4: ALA DE ENGENHARIA SWARM (Grelha 4x2 Espaçada no Centro-Norte · 8 Secretárias)
       { x: -245, z: -105, label: 'UI-01 · 3D/WEBGL', color: '#06b6d4' },
@@ -8536,12 +8550,42 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       }
     }
 
+    async function exportNativeAntigravitySwarmBridgeUI() {
+      const goalVal = (document.getElementById('swarmGoalInput')?.value || '').trim();
+      try {
+        const res = await fetch('/api/swarm/native-bridge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ goal: goalVal })
+        });
+        const out = await res.json();
+        if (!out || !out.ok || !out.native_swarm_prompt) {
+          showToast('❌ Falha ao gerar Bridge /swarm: ' + (out?.error || 'erro'));
+          return;
+        }
+        let copied = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(out.native_swarm_prompt);
+            copied = true;
+          } catch (_e) {}
+        }
+        showToast(
+          copied
+            ? `🤝 Blueprint /swarm Antigravity copiado (${out.active_host_model} · ${out.workers_plan.length} workers · ${out.scout_files_count} ficheiros AST)! Cola no chat do Antigravity.`
+            : `🤝 Blueprint /swarm gerado (${out.active_host_model} · ${out.workers_plan.length} workers)!`
+        );
+      } catch (_err) {
+        showToast('❌ Erro de rede ao gerar Bridge /swarm Antigravity');
+      }
+    }
+
     async function spawnNewOfficeConversationAgent() {
       const roles = [
-        { role: 'Conversa Antigravity', model: 'Gemini 4 Argon', task: '⚡ A analisar pedido do utilizador + Scout Map' },
+        { role: 'Conversa Antigravity', model: '', task: '⚡ A analisar pedido do utilizador + Scout Map' },
         { role: 'Subagente Code Researcher', model: 'flash_lite · research', task: '⚡ A inspecionar árvore AST e dependências' },
-        { role: 'Subagente UI Architect', model: 'Gemini 4 Argon', task: '⚡ A desenhar componentes 3D e shaders' },
-        { role: 'Subagente Test Engineer', model: 'flash · test-engineer', task: '⚡ A validar 48/48 checks automáticos' }
+        { role: 'Subagente UI Architect', model: '', task: '⚡ A desenhar componentes 3D e shaders' },
+        { role: 'Subagente Test Engineer', model: 'flash · test-engineer', task: '⚡ A validar suite de testes automática' }
       ];
       const pick = roles[Math.floor(Math.random() * roles.length)];
       const res = await fetch('/api/office/spawn', {
@@ -8571,7 +8615,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       const res = await fetch('/api/swarm/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ goal: 'Execução Paralela no Escritório 3D (Gemini 4 Argon + Flash)', animate_live: true })
+        body: JSON.stringify({ goal: 'Execução Paralela no Escritório 3D (Dynamic Plan Router)', animate_live: true })
       });
       await res.json();
       await fetchOfficeState(true);
@@ -9766,7 +9810,7 @@ Links: [[orbit_engine.py]] · [[AGENTS.md]]</pre>
       // Tapetes Arquitetónicos das 6 Zonas Carbon Studio 3D
       drawFloorCarpet3D(-445, -265, 175, 135, 'rgba(6, 182, 212, 0.09)', '#06b6d4', 'ZONA 1 // PORTAL QUÂNTICO 3D');
       drawFloorCarpet3D(-445, 55, 175, 420, 'rgba(6, 182, 212, 0.07)', '#38bdf8', 'ZONA 2 // SALA SERVIDORES MCP 3D');
-      drawFloorCarpet3D(-45, -265, 535, 135, 'rgba(16, 185, 129, 0.09)', '#10b981', 'ZONA 3 // PONTE DE COMANDO ARGON');
+      drawFloorCarpet3D(-45, -265, 535, 135, 'rgba(16, 185, 129, 0.09)', '#10b981', 'ZONA 3 // PONTE DE COMANDO ARCHITECT');
       const z4Label = officeFloorWingMode === 'wing_b'
         ? 'ZONA 4 // ALA SWARM B (WORKERS 25-48)'
         : (officeFloorWingMode === 'all_48' ? 'ZONA 4 // FROTA COMPLETA 48 AGENTES 3D' : 'ZONA 4 // ALA SWARM A (WORKERS 01-24)');

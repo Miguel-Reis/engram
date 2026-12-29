@@ -2438,11 +2438,13 @@ class BrainDashboardHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/office/spawn":
             name = str(body.get("name", "")).strip()
             role = str(body.get("role", "Agente de Conversa")).strip()
-            model = str(body.get("model", "Gemini 4 Argon")).strip()
+            model = str(body.get("model", "")).strip()
             workspace = str(body.get("workspace", "brain_mcp")).strip()
             task = str(body.get("task", "Nova conversa iniciada no Antigravity")).strip()
             status = str(body.get("status", "working")).strip()
             swarm = SwarmEngine(db)
+            if not model or "argon" in model.lower():
+                model = swarm._resolve_plan_models()["host_model"]
             state = swarm.spawn_custom_office_agent(
                 name=name,
                 role=role,

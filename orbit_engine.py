@@ -43,7 +43,7 @@ class OrbitEngine:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     external_ref TEXT UNIQUE,
                     agent_id TEXT DEFAULT 'arch-01',
-                    agent_name TEXT DEFAULT 'ARCH-01 (Argon)',
+                    agent_name TEXT DEFAULT 'ARCH-01 (Architect)',
                     workspace TEXT DEFAULT 'brain_mcp',
                     kind TEXT DEFAULT 'sandbox_merge',
                     title TEXT NOT NULL,

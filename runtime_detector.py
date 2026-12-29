@@ -1135,6 +1135,72 @@ def _ensure_runtime_preferences_table(conn: Any) -> None:
     )
 
 
+_DEPRECATED_MODEL_TOKENS = frozenset({"argon", "gemini-4-argon", "gemini 4 argon", "opus-5.5"})
+
+
+def get_plan_available_models(db: Any = None, platform_id: str = "antigravity") -> Dict[str, Any]:
+    """
+    Return the active host model and the list of model tiers/names actually
+    available in the user's current plan (zero deprecated codenames like 'Argon').
+    """
+    plat = _normalize_host_hint(platform_id) or "antigravity"
+    custom_models: List[str] = []
+    if db is not None:
+        try:
+            with db._connect() as conn:
+                _ensure_runtime_preferences_table(conn)
+                row = conn.execute(
+                    "SELECT value FROM runtime_preferences WHERE key = 'plan_available_models' LIMIT 1;"
+                ).fetchone()
+                if row and row["value"]:
+                    parsed = json.loads(str(row["value"]))
+                    if isinstance(parsed, list):
+                        custom_models = [
+                            str(m).strip()
+                            for m in parsed
+                            if str(m).strip() and str(m).strip().lower() not in _DEPRECATED_MODEL_TOKENS
+                        ]
+        except Exception:
+            custom_models = []
+
+    plat_map = _TIER_TO_PLATFORM_MODEL.get(plat, _TIER_TO_PLATFORM_MODEL["antigravity"])
+    default_tiers = list(dict.fromkeys([plat_map["inherit"], plat_map["fast"], plat_map["lite"], plat_map["pro"]]))
+    effective_models = custom_models if custom_models else default_tiers
+    return {
+        "platform_id": plat,
+        "custom_configured": bool(custom_models),
+        "available_models": effective_models,
+        "blocked_deprecated": sorted(_DEPRECATED_MODEL_TOKENS),
+    }
+
+
+def set_plan_available_models(db: Any, models: List[str]) -> Dict[str, Any]:
+    """Persist the user's available plan models allowlist in runtime_preferences."""
+    cleaned = [
+        str(m).strip()
+        for m in (models or [])
+        if str(m).strip() and str(m).strip().lower() not in _DEPRECATED_MODEL_TOKENS
+    ]
+    if db is None:
+        return {"ok": True, "available_models": cleaned, "persisted": False}
+    try:
+        with db._connect() as conn:
+            _ensure_runtime_preferences_table(conn)
+            conn.execute(
+                """
+                INSERT INTO runtime_preferences (key, value, updated_at)
+                VALUES ('plan_available_models', ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = CURRENT_TIMESTAMP;
+                """,
+                (json.dumps(cleaned, ensure_ascii=False),),
+            )
+        return {"ok": True, "available_models": cleaned, "persisted": True}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def get_routing_policy(db: Any = None) -> str:
     """Return the persisted swarm routing policy ('auto' default)."""
     if db is None:
@@ -1260,6 +1326,8 @@ def _score_and_route_role(
     quota_zone: str,
     quota_rem: float,
     local_candidate: str,
+    plan_allowed: Optional[List[str]] = None,
+    active_host_model: str = "",
 ) -> Dict[str, Any]:
     role_norm = (role or "worker").strip().lower()
     if role_norm in _LITE_ROLES:
@@ -1346,6 +1414,22 @@ def _score_and_route_role(
     codex_param = _TIER_TO_PLATFORM_MODEL["codex_cli"][tier]
     plat_map = _TIER_TO_PLATFORM_MODEL.get(host, _TIER_TO_PLATFORM_MODEL["generic_mcp"])
     platform_model = local_name if use_local else plat_map[tier]
+
+    # Enforce user's available plan models allowlist if configured (never emit unavailable models!)
+    if plan_allowed and not use_local:
+        allowed_low = {m.lower(): m for m in plan_allowed}
+        if platform_model.lower() not in allowed_low:
+            # Graceful tier downgrade/fallback strictly within available plan models
+            for fb_tier in ("inherit", "fast", "lite", "pro"):
+                cand = plat_map.get(fb_tier, "")
+                if cand.lower() in allowed_low:
+                    platform_model = allowed_low[cand.lower()]
+                    agy_param = _TIER_TO_PLATFORM_MODEL["antigravity"].get(fb_tier, agy_param)
+                    tier = fb_tier
+                    break
+            else:
+                platform_model = plan_allowed[0]
+
     raw_savings = 95 if use_local else _TIER_SAVINGS_PCT[tier]
     savings_pct = max(0, min(95, int(raw_savings)))
 
@@ -1355,6 +1439,12 @@ def _score_and_route_role(
     )
     if use_local:
         reason_pt += f" · local={local_name}"
+
+    resolved_display = (
+        f"{active_host_model} (inherit)"
+        if (platform_model == "inherit" and active_host_model)
+        else platform_model
+    )
 
     return {
         "ok": True,
@@ -1366,6 +1456,8 @@ def _score_and_route_role(
         "complexity_score": score,
         "tier": tier,
         "recommended_model": platform_model,
+        "resolved_display": resolved_display,
+        "active_host_model": active_host_model,
         "antigravity_model_param": agy_param,
         "claude_model_param": claude_param,
         "codex_model_param": codex_param,
@@ -1399,6 +1491,9 @@ def recommend_agent_model(
     quota_zone = str(quota_info.get("zone") or "GREEN")
     quota_rem = float(quota_info.get("remaining_pct") if quota_info.get("remaining_pct") is not None else 80.0)
     local_candidate = _get_loaded_local_model_name(profile, probe_local=probe_local)
+    plan_info = get_plan_available_models(db=db, platform_id=host)
+    plan_allowed = plan_info["available_models"] if plan_info["custom_configured"] else None
+    active_host_model = str(profile.get("model_display") or "").strip()
     task_folded = _ascii_fold(task)
 
     return _score_and_route_role(
@@ -1411,6 +1506,8 @@ def recommend_agent_model(
         quota_zone=quota_zone,
         quota_rem=quota_rem,
         local_candidate=local_candidate,
+        plan_allowed=plan_allowed,
+        active_host_model=active_host_model,
     )
 
 
@@ -1434,6 +1531,9 @@ def plan_swarm_model_matrix(
     quota_zone = str(quota_info.get("zone") or "GREEN")
     quota_rem = float(quota_info.get("remaining_pct") if quota_info.get("remaining_pct") is not None else 80.0)
     local_candidate = _get_loaded_local_model_name(profile, probe_local=probe_local)
+    plan_info = get_plan_available_models(db=db, platform_id=host)
+    plan_allowed = plan_info["available_models"] if plan_info["custom_configured"] else None
+    active_host_model = str(profile.get("model_display") or "").strip()
     task_folded = _ascii_fold(task)
 
     lane_roles = (
@@ -1457,6 +1557,8 @@ def plan_swarm_model_matrix(
             quota_zone=quota_zone,
             quota_rem=quota_rem,
             local_candidate=local_candidate,
+            plan_allowed=plan_allowed,
+            active_host_model=active_host_model,
         )
 
     avg_savings = max(
@@ -1482,6 +1584,8 @@ def plan_swarm_model_matrix(
     return {
         "ok": True,
         "platform_id": host,
+        "active_host_model": active_host_model,
+        "available_plan_models": plan_info["available_models"],
         "policy": effective_policy,
         "quota_zone": quota_zone,
         "quota_remaining_pct": quota_rem,

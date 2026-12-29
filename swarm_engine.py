@@ -79,8 +79,8 @@ class SwarmEngine:
                     workspace TEXT DEFAULT 'brain_mcp',
                     workspace_path TEXT DEFAULT '',
                     status TEXT DEFAULT 'done',
-                    architect_model TEXT DEFAULT 'Gemini 4 Argon (inherit / pro)',
-                    dispatcher_model TEXT DEFAULT 'Gemini 4 Argon + Flash',
+                    architect_model TEXT DEFAULT 'Active Plan Model (inherit)',
+                    dispatcher_model TEXT DEFAULT 'Dynamic Router (flash / flash_lite)',
                     scout_model TEXT DEFAULT 'flash_lite (research)',
                     architect_tokens INTEGER DEFAULT 2840,
                     scout_files_count INTEGER DEFAULT 0,
@@ -188,34 +188,200 @@ class SwarmEngine:
                 """
             )
 
-            # Migrar registos antigos para a nomenclatura nativa de modelos do Antigravity (incluindo Gemini 4 Argon)
+            # Migração v12.1: purgar nomes de modelos obsoletos (Argon / opus-5.5) fora de nested DB lock
+        plan_m = self._resolve_plan_models()
+        with self.db._connect() as conn:
             conn.execute(
                 """
                 UPDATE swarm_runs
-                SET architect_model = 'Gemini 4 Argon (inherit / pro)',
-                    dispatcher_model = 'Gemini 4 Argon + Flash',
-                    scout_model = 'flash_lite (research)'
-                WHERE architect_model LIKE '%opus%' OR architect_model = 'pro (Gemini Pro)';
-                """
+                SET architect_model = ?,
+                    dispatcher_model = ?,
+                    scout_model = ?
+                WHERE LOWER(COALESCE(architect_model, '')) LIKE '%argon%'
+                   OR LOWER(COALESCE(architect_model, '')) LIKE '%opus%'
+                   OR LOWER(COALESCE(dispatcher_model, '')) LIKE '%argon%'
+                   OR architect_model = 'pro (Gemini Pro)';
+                """,
+                (plan_m["architect_model"], plan_m["dispatcher_model"], plan_m["scout_model"]),
             )
             conn.execute(
                 """
                 UPDATE swarm_tasks
                 SET worker_model = CASE
-                    WHEN task_code IN ('ui-01', 'api-01', 'api-02') THEN 'gemini-4-argon · inherit'
-                    WHEN lane = 'TESTS' THEN 'flash · test-engineer'
-                    WHEN lane = 'DOCS' THEN 'flash_lite · self'
-                    ELSE 'flash · self'
-                END;
-                """
+                    WHEN lane = 'TESTS' THEN ?
+                    WHEN lane = 'DOCS' THEN ?
+                    WHEN lane = 'UI' THEN ?
+                    ELSE ?
+                END
+                WHERE LOWER(COALESCE(worker_model, '')) LIKE '%argon%'
+                   OR LOWER(COALESCE(worker_model, '')) LIKE '%opus%';
+                """,
+                (
+                    f"{plan_m['lane_models']['TESTS']} · test-engineer",
+                    f"{plan_m['lane_models']['DOCS']} · self",
+                    f"{plan_m['lane_models']['UI']} · self",
+                    f"{plan_m['lane_models']['API']} · self",
+                ),
             )
             conn.execute(
                 """
                 UPDATE swarm_logs
-                SET message = REPLACE(REPLACE(message, 'opus-5.5', 'Gemini 4 Argon'), 'Model=pro', 'Gemini 4 Argon (inherit)')
-                WHERE message LIKE '%opus%' OR message LIKE '%Model=pro%';
-                """
+                SET message = REPLACE(REPLACE(REPLACE(message, 'Gemini 4 Argon', ?), 'gemini-4-argon', ?), 'opus-5.5', ?)
+                WHERE LOWER(message) LIKE '%argon%' OR LOWER(message) LIKE '%opus%';
+                """,
+                (plan_m["host_model"], plan_m["lane_models"]["ARCHITECT"], plan_m["host_model"]),
             )
+
+    def _resolve_plan_models(
+        self,
+        goal: str = "",
+        blast_radius: str = "LOW",
+        policy: str = "",
+        allow_db: bool = True,
+    ) -> Dict[str, Any]:
+        """Resolve dynamic available plan models per lane via runtime_detector (zero nested SQLite locks)."""
+        db_arg = self.db if allow_db else None
+        try:
+            from runtime_detector import detect_runtime_profile, plan_swarm_model_matrix
+
+            prof = detect_runtime_profile(db=db_arg, probe_local=False)
+            mat = plan_swarm_model_matrix(task=goal, blast_radius=blast_radius, policy=policy, db=db_arg, probe_local=False)
+        except Exception:
+            prof = {}
+            mat = {}
+        host_disp = str(prof.get("model_display") or mat.get("active_host_model") or "Auto Plan Model").strip()
+        if "argon" in host_disp.lower():
+            host_disp = "Auto Plan Model"
+        lanes = mat.get("lanes") or {}
+        m_arch = str((lanes.get("ARCHITECT") or {}).get("recommended_model") or "inherit")
+        m_scout = str((lanes.get("SCOUT") or {}).get("recommended_model") or "flash_lite")
+        m_ui = str((lanes.get("UI") or {}).get("recommended_model") or "flash")
+        m_api = str((lanes.get("API") or {}).get("recommended_model") or "flash")
+        m_tests = str((lanes.get("TESTS") or {}).get("recommended_model") or "flash")
+        m_docs = str((lanes.get("DOCS") or {}).get("recommended_model") or "flash_lite")
+        m_sec = str((lanes.get("SECURITY") or {}).get("recommended_model") or "inherit")
+        pol = str(mat.get("policy") or "auto")
+        arch_label = f"{host_disp} ({m_arch})" if m_arch == "inherit" else f"{m_arch} (policy={pol})"
+        return {
+            "host_model": host_disp,
+            "policy": pol,
+            "quota_zone": str(mat.get("quota_zone") or "GREEN"),
+            "available_plan_models": mat.get("available_plan_models") or ["inherit", "flash", "flash_lite", "pro"],
+            "architect_model": arch_label,
+            "scout_model": f"{m_scout} (research)",
+            "dispatcher_model": f"{m_ui} / {m_scout} · {pol}",
+            "lane_models": {
+                "ARCHITECT": m_arch,
+                "SCOUT": m_scout,
+                "UI": m_ui,
+                "API": m_api,
+                "TESTS": m_tests,
+                "DOCS": m_docs,
+                "SECURITY": m_sec,
+            },
+            "directive_line": str(mat.get("directive_line") or ""),
+            "matrix": mat,
+        }
+
+    def build_native_antigravity_swarm_bridge(
+        self,
+        goal: str = "",
+        workspace_path: str = "",
+        policy: str = "",
+    ) -> Dict[str, Any]:
+        """
+        Reconcile Engram Swarm (Scout Blackboard + Brain Memory + Plan Model Router)
+        with Antigravity's native `/swarm` multi-agent message board.
+        Produces a ready-to-execute `/swarm` prompt and structured worker plan using
+        ONLY models available on the user's active plan.
+        """
+        clean_goal = " ".join(str(goal or "Execução paralela coordenada via Engram + Antigravity /swarm").split())[:220]
+        scout = self.run_codebase_scout(workspace_path)
+        plan_m = self._resolve_plan_models(goal=clean_goal, policy=policy)
+        lm = plan_m["lane_models"]
+
+        by_lane: Dict[str, List[str]] = {"UI": [], "API": [], "TESTS": [], "DOCS": []}
+        for f in scout.get("files") or []:
+            ln = str(f.get("lane") or "API").upper()
+            if ln in by_lane and len(by_lane[ln]) < 5:
+                by_lane[ln].append(str(f.get("path") or ""))
+
+        workers_plan = [
+            {
+                "name": "scout",
+                "role": "Codebase & Impact Reader",
+                "model": lm["SCOUT"],
+                "workspace": "inherit",
+                "owned_files": [],
+                "reason": "Read-only verification of AST blast radius & [SCOUT_SHARED_MAP]",
+            },
+            {
+                "name": "ui",
+                "role": "Frontend / UI Author",
+                "model": lm["UI"],
+                "workspace": "share",
+                "owned_files": by_lane["UI"][:4],
+                "reason": "Isolated working copy for frontend edits without file collisions",
+            },
+            {
+                "name": "api",
+                "role": "Backend / Engine Author",
+                "model": lm["API"],
+                "workspace": "share",
+                "owned_files": by_lane["API"][:4],
+                "reason": "Isolated working copy for core Python/SQLite/API edits",
+            },
+            {
+                "name": "verifier",
+                "role": "Tests & Security Verifier",
+                "model": lm["TESTS"],
+                "workspace": "inherit",
+                "owned_files": by_lane["TESTS"][:3],
+                "reason": "Runs pytest + test_brain.py + JS syntax gates before merge",
+            },
+        ]
+
+        worker_lines = []
+        for w in workers_plan:
+            files_txt = ", ".join(w["owned_files"]) if w["owned_files"] else "read-only / verification"
+            worker_lines.append(
+                f"- @{w['name']} (model=\"{w['model']}\", workspace=\"{w['workspace']}\"): {w['role']} | scope: {files_txt}"
+            )
+
+        native_prompt = (
+            f"/swarm {clean_goal}\n\n"
+            f"Coordenação Engram × Antigravity Native Swarm (plano ativo: {plan_m['host_model']} · policy={plan_m['policy']} · quota={plan_m['quota_zone']}):\n"
+            f"1. Usa os modelos disponíveis do plano selecionados dinamicamente (nunca modelos descontinuados):\n"
+            + "\n".join(worker_lines)
+            + "\n2. Usa o `[SCOUT_SHARED_MAP]` injetado pelo Engram (`"
+            f"{scout.get('files_count', 0)} ficheiros / {scout.get('symbols_count', 0)} símbolos AST`) para evitar leituras duplicadas.\n"
+            f"3. Cada worker persiste decisões chave com `<!-- brain: Tópico | Facto -->` para sincronização automática no `02 // Swarm` e `03 // Office Studio`."
+        )
+
+        mirrored_live = 0
+        try:
+            with self.db._connect() as conn:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS c FROM office_agents WHERE kind IN ('conversation', 'subagent') AND status = 'working';"
+                ).fetchone()
+                mirrored_live = int(row["c"] or 0) if row else 0
+        except Exception:
+            mirrored_live = 0
+
+        return {
+            "ok": True,
+            "goal": clean_goal,
+            "workspace": scout.get("workspace", "brain_mcp"),
+            "active_host_model": plan_m["host_model"],
+            "policy": plan_m["policy"],
+            "quota_zone": plan_m["quota_zone"],
+            "available_plan_models": plan_m["available_plan_models"],
+            "workers_plan": workers_plan,
+            "scout_files_count": scout.get("files_count", 0),
+            "scout_symbols_count": scout.get("symbols_count", 0),
+            "mirrored_live_sessions": mirrored_live,
+            "native_swarm_prompt": native_prompt,
+        }
 
     @staticmethod
     def _classify_lane(rel_path: str) -> str:
@@ -472,7 +638,7 @@ class SwarmEngine:
         churn = added_lines + removed_lines
         risk_score = min(96, max(12, int(churn * 0.35 + len(symbols) * 2.2 + (18 if lines_count > 1200 else 6))))
         risk_level = "HIGH" if risk_score >= 70 else ("MEDIUM" if risk_score >= 38 else "LOW")
-        reviewers = ["ARCH-01 · Argon"]
+        reviewers = ["ARCH-01 · Architect"]
         if clean_name.endswith(".html") or clean_name.endswith(".css"):
             reviewers.append("UI-01 · 3D & Canvas")
         else:
@@ -588,7 +754,7 @@ class SwarmEngine:
             f"{mode_prefix}REST API & MCP tools schema sync",
             f"{mode_prefix}5h quota window & token diet math",
             f"{mode_prefix}local brain privacy & .gitignore rules",
-            f"{mode_prefix}subagent flash/argon routing guide",
+            f"{mode_prefix}subagent dynamic plan routing guide",
             f"{mode_prefix}PR merge & automated verification report",
             f"{mode_prefix}global meta-brain cross-project spec",
             f"{mode_prefix}vault atlas.md & [[wikilinks]] index",
@@ -611,7 +777,7 @@ class SwarmEngine:
             "TESTS": f"{tests_m} · test-engineer",
             "DOCS": f"{docs_m} · self",
         }
-        argon_core_tasks = {"ui-01", "ui-03", "ui-07", "api-01", "api-02", "api-07"}
+        architect_core_tasks = {"ui-01", "ui-03", "ui-07", "api-01", "api-02", "api-07"}
         all_tasks: List[Dict[str, Any]] = []
 
         for lane_name, titles, fb_file in (
@@ -626,7 +792,7 @@ class SwarmEngine:
                 tfile, sym = _pick_file_and_sym(lane_name, i, fb_file, "verify_ast_symbols")
                 w_model = (
                     f"{arch_m} · core"
-                    if code in argon_core_tasks
+                    if code in architect_core_tasks
                     else lane_models.get(lane_name, f"{api_m} · self")
                 )
                 all_tasks.append(
@@ -1090,12 +1256,16 @@ class SwarmEngine:
         }.get(mode, "")
 
         now = time.time()
+        plan_m = self._resolve_plan_models(goal=clean_goal)
+        host_m = plan_m["host_model"]
         with self.db._connect() as conn:
             conn.execute(
                 """
                 UPDATE swarm_runs
                 SET goal = ?, status = 'swarming',
+                    architect_model = ?,
                     dispatcher_model = ?,
+                    scout_model = ?,
                     active_tasks = 8,
                     completed_tasks = 0,
                     verify_passed = 4,
@@ -1106,7 +1276,9 @@ class SwarmEngine:
                 """,
                 (
                     f"[SUBAGENT] {clean_goal[:80]}" if is_subagent else clean_goal,
-                    f"JEV-S1 ({jev_route.get('intent', 'general')}) · {'Subagent Worker' if is_subagent else 'Argon + Flash'}",
+                    plan_m["architect_model"],
+                    f"JEV-S1 ({jev_route.get('intent', 'general')}) · {'Subagent Worker' if is_subagent else plan_m['dispatcher_model']}",
+                    plan_m["scout_model"],
                     now,
                     run_id,
                 ),
@@ -1154,7 +1326,7 @@ class SwarmEngine:
                 current_task=clean_goal,
                 role="Subagent Worker" if is_subagent else "Agente de Conversa",
                 kind="subagent" if is_subagent else "conversation",
-                model="flash · subagent" if is_subagent else "Gemini 4 Argon",
+                model=f"{plan_m['lane_models']['API']} · subagent" if is_subagent else host_m,
             )
 
     def on_turn_step(
@@ -1798,16 +1970,44 @@ class SwarmEngine:
     # =========================================================================
 
     def _ensure_core_office_agents(self, conn: sqlite3.Connection) -> None:
-        """Garante que os bonecos principais da equipa (Arquiteto Argon, Scout e Especialistas) existem no escritório 3D."""
+        """Garante que os agentes principais da equipa existem no escritório 3D com modelos resolvidos dinamicamente pelo plano ativo."""
         now = time.time()
+        plan_m = self._resolve_plan_models(allow_db=False)
+        lm = plan_m["lane_models"]
+        arch_model_lbl = plan_m["architect_model"]
+        ui_model_lbl = f"{lm['UI']} · ui"
+        api_model_lbl = f"{lm['API']} · api"
+        scout_model_lbl = f"{lm['SCOUT']} · research"
+        test_model_lbl = f"{lm['TESTS']} · qa"
+        doc_model_lbl = f"{lm['DOCS']} · docs"
+
+        conn.execute(
+            """
+            UPDATE office_agents
+            SET name = REPLACE(name, '· Argon', '· Architect'),
+                model = CASE
+                    WHEN agent_id = 'arch-01' THEN ?
+                    WHEN department = 'SCOUT' THEN ?
+                    WHEN department = 'UI' THEN ?
+                    WHEN department = 'API' THEN ?
+                    WHEN department = 'TESTS' THEN ?
+                    WHEN department = 'DOCS' THEN ?
+                    ELSE ?
+                END
+            WHERE LOWER(COALESCE(name, '')) LIKE '%argon%'
+               OR LOWER(COALESCE(model, '')) LIKE '%argon%';
+            """,
+            (arch_model_lbl, scout_model_lbl, ui_model_lbl, api_model_lbl, test_model_lbl, doc_model_lbl, plan_m["host_model"]),
+        )
+
         core_roster = [
             (
                 "arch-01",
-                "ARCH-01 · Argon",
+                "ARCH-01 · Architect",
                 "Principal Architect",
                 "architect",
                 "COMMAND",
-                "Gemini 4 Argon (inherit)",
+                arch_model_lbl,
                 "brain_mcp",
                 0,
                 "#ec4899",
@@ -1819,7 +2019,7 @@ class SwarmEngine:
                 "Codebase AST Scout",
                 "scout",
                 "SCOUT",
-                "flash_lite · research",
+                scout_model_lbl,
                 "brain_mcp",
                 1,
                 "#10b981",
@@ -1831,11 +2031,11 @@ class SwarmEngine:
                 "Frontend & WebGL/Canvas",
                 "lane_worker",
                 "UI",
-                "Gemini 4 Argon",
+                ui_model_lbl,
                 "brain_mcp",
                 2,
                 "#06b6d4",
-                "Renderização 60 FPS do Grafo Obsidian + Escritório 3D",
+                "Renderização Espacial 3D do Córtex + Office Studio",
             ),
             (
                 "ui-02",
@@ -1843,7 +2043,7 @@ class SwarmEngine:
                 "UI & Reactive Controls",
                 "lane_worker",
                 "UI",
-                "flash · self",
+                ui_model_lbl,
                 "brain_mcp",
                 3,
                 "#38bdf8",
@@ -1855,7 +2055,7 @@ class SwarmEngine:
                 "SQLite WAL + FTS5 Engine",
                 "lane_worker",
                 "API",
-                "Gemini 4 Argon",
+                api_model_lbl,
                 "brain_mcp",
                 4,
                 "#8b5cf6",
@@ -1867,7 +2067,7 @@ class SwarmEngine:
                 "PreInvocation & Stop Hooks",
                 "lane_worker",
                 "API",
-                "flash · self",
+                api_model_lbl,
                 "brain_mcp",
                 5,
                 "#a855f7",
@@ -1879,11 +2079,11 @@ class SwarmEngine:
                 "Automated Gate Auditor",
                 "lane_worker",
                 "TESTS",
-                "flash · test-engineer",
+                test_model_lbl,
                 "brain_mcp",
                 6,
                 "#f59e0b",
-                "Auditoria 48/48 Checks (AST + Sintaxe JS + SQLite)",
+                "Auditoria Automática (pytest + AST + Sintaxe JS + SQLite)",
             ),
             (
                 "doc-01",
@@ -1891,7 +2091,7 @@ class SwarmEngine:
                 "Auto-Updater & Docs",
                 "lane_worker",
                 "DOCS",
-                "flash_lite · self",
+                doc_model_lbl,
                 "brain_mcp",
                 7,
                 "#3b82f6",
@@ -1954,11 +2154,14 @@ class SwarmEngine:
         current_task: str = "",
         role: str = "Agente de Conversa",
         kind: str = "conversation",
-        model: str = "Gemini 4 Argon",
+        model: str = "",
     ) -> None:
         """Regista ou atualiza imediatamente no Escritório 3D um agente de conversa/subagente ativo."""
         if not conversation_id or conversation_id == "default":
             return
+        if not model or "argon" in model.lower():
+            _pm_reg = self._resolve_plan_models()
+            model = f"{_pm_reg['lane_models']['API']} · subagent" if kind == "subagent" else _pm_reg["host_model"]
         short_id = conversation_id[:8]
         is_sub = kind == "subagent"
         aid = f"sub-{short_id}" if is_sub else f"conv-{short_id}"
@@ -2293,8 +2496,9 @@ class SwarmEngine:
                     task_txt = f"☕ Em pausa · Última tarefa: {meta['prompt'][:52]}"
 
                 name = self._build_agent_display_name(meta["prompt"], ws, short_id, is_sub)
-                role = f"{'Subagent Worker' if is_sub else 'Session Agent'} ({ws})"
-                model = "flash · subagent" if is_sub else "Gemini 4 Argon"
+                role = f"{'Subagent / Swarm Worker' if is_sub else 'Session Agent'} ({ws})"
+                _pm_sync = self._resolve_plan_models(allow_db=False)
+                model = f"{_pm_sync['lane_models']['API']} · subagent" if is_sub else _pm_sync["host_model"]
                 color = palette[sum(ord(c) for c in short_id) % len(palette)]
 
                 if aid in existing_rows:
@@ -2574,7 +2778,7 @@ class SwarmEngine:
                         "agent_name": a["name"],
                         "avatar_color": a.get("avatar_color") or "#64748b",
                         "workspace": a.get("workspace") or "brain_mcp",
-                        "model": a.get("model") or "Gemini 4 Argon",
+                        "model": a.get("model") or "Auto Plan Model",
                         "status": "done",
                         "progress": 100,
                         "elapsed": "concluída",
@@ -3019,12 +3223,14 @@ class SwarmEngine:
         self,
         name: str = "",
         role: str = "Subagente de Conversa",
-        model: str = "Gemini 4 Argon",
+        model: str = "",
         workspace: str = "brain_mcp",
         task: str = "Nova conversa iniciada no Antigravity",
         status: str = "working",
     ) -> Dict[str, Any]:
         """Cria um novo boneco de agente no Escritório 3D (entra pelo Portal 3D e caminha até à secretária)."""
+        if not model or "argon" in model.lower():
+            model = self._resolve_plan_models()["host_model"]
         now = time.time()
         short_hash = hex(int(now * 1000))[-6:]
         aid = f"conv-{short_hash}"
